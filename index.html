@@ -125,6 +125,33 @@
     .journey-earned-summary strong{font-size:20px;color:var(--accent)}
     .journey-earned-summary span{font-size:11px;color:#bdd4bc;text-align:right}
     @media(max-width:380px){.journey-badge-grid{gap:7px}.journey-badge{grid-template-columns:1fr;padding:11px}.journey-hero{padding:18px 14px}.journey-level-ring{width:78px;height:78px;min-width:78px}.journey-level-ring strong{font-size:36px}}
+    .journey-switcher{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 17px}
+    .journey-switcher button{background:#17231c;border:1px solid #465a48;color:#b8cab9;border-radius:13px;min-height:48px;padding:8px;font-size:13px;font-weight:800}
+    .journey-switcher button.active{color:#142018;background:var(--accent);border-color:var(--accent)}
+    .realworld-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .realworld-card{min-width:0;border:1px solid #4f6d4c;background:linear-gradient(145deg,#283e2b,#1a2a20);padding:14px;border-radius:17px;display:grid;align-content:start;gap:8px}
+    .realworld-icon{font-size:30px;line-height:1.2}
+    .realworld-card .stepindicator{font-size:9px;letter-spacing:.7px}
+    .realworld-card>strong{font-size:clamp(23px,6vw,34px);color:var(--accent);line-height:1.1}
+    .realworld-card>strong small{font-size:12px;color:#c5dcc1}
+    .realworld-card p{font-size:12px;line-height:1.55;color:#c7d6ca;margin:0}
+    .realworld-note{margin-top:13px}
+    .realworld-note strong{font-size:14px}
+    .comparison-profile{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:13px 0}
+    .comparison-profile .field label{font-size:11px}
+    .comparison-profile .field input,.comparison-profile .field select{min-width:0;min-height:48px;padding:8px 7px;font-size:14px}
+    .comparison-panel h3,.guidelines-panel h3{font-size:17px}
+    .comparison-inline{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:17px 0}
+    .comparison-inline>div{background:#23392b;border:1px solid #465a49;border-radius:13px;padding:13px;display:grid;gap:6px;align-content:start}
+    .comparison-inline strong{font-size:32px;color:var(--accent);line-height:1}
+    .comparison-inline .tiny{line-height:1.45}
+    .bmi-position{margin:15px 0}
+    .bmi-position p{margin:11px 0}
+    .bmi-colour-bar{position:relative;height:14px;border-radius:99px;background:linear-gradient(to right,#496dad 0%,#496dad 11.66%,#509a76 11.67%,#509a76 33.33%,#d5a453 33.34%,#d5a453 50%,#c76450 50%,#c76450 100%)}
+    .bmi-colour-bar>span{position:absolute;top:-5px;width:4px;height:25px;border:1px solid #152019;border-radius:3px;background:#fff}
+    .comparison-source{margin-top:13px}
+    .guidelines-panel{margin-top:12px}
+    @media(max-width:380px){.realworld-cards{grid-template-columns:1fr}.realworld-icon{font-size:27px}.comparison-profile{grid-template-columns:repeat(2,minmax(0,1fr))}.comparison-profile .field:last-child{grid-column:1/-1}}
     .coach-next{display:grid;gap:4px;background:#223929;border:1px solid #52744a;border-radius:11px;padding:12px;color:#d8efc9;font-size:13px;line-height:1.5;margin:12px 0}
     .coach-next strong{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#b9f268}
     .coach-evidence{font-size:11px!important;line-height:1.6!important;color:#afc0b1!important;overflow-wrap:anywhere}
@@ -1062,7 +1089,14 @@
         <span class="tiny ${badge.unlocked?'journey-earned':'muted'}">${badge.unlocked?'Unlocked':badge.progress+' / '+badge.target}</span></div>
     </div>`;
   }
+  function journeyTabsMarkup(){
+    return `<div class="journey-switcher" role="group" aria-label="Training journey views">
+      <button type="button" data-action="journey-tab" data-tab="journey" class="${journeyTab==='journey'?'active':''}" aria-pressed="${journeyTab==='journey'}">Journey &amp; XP</button>
+      <button type="button" data-action="journey-tab" data-tab="numbers" class="${journeyTab==='numbers'?'active':''}" aria-pressed="${journeyTab==='numbers'}">Compare &amp; fun stats</button>
+    </div>`;
+  }
   function journeyView(){
+    if(journeyTab==='numbers')return journeyTabsMarkup()+numbersView();
     const xp=trainingXP(),w=xp.week,all=journeyAchievements(),unlocked=all.filter(x=>x.unlocked),locked=all.filter(x=>!x.unlocked);
     const upcoming=locked.slice().sort((a,b)=>((a.target-a.value)-(b.target-b.value))||(a.target-b.target)).slice(0,2);
     const history=journeyLedger().filter(x=>x.credited).slice(-4).reverse();
@@ -1071,7 +1105,7 @@
       const from=new Date(monday);from.setDate(from.getDate()-offset*7);
       return {start:localDate(from),data:journeyWeekData(localDate(from))};
     });
-    return `<div class="page-intro">
+    return journeyTabsMarkup()+`<div class="page-intro">
       <button class="text-link" data-nav="coach">← Back to Coach</button>
       <p class="eyebrow" style="margin-top:15px">Your training journey</p><h1>Keep showing up.</h1>
       <p class="small muted">Your points celebrate logged training and consistency. Your actual health progress is measured in History.</p></div>
@@ -1773,6 +1807,19 @@
   }
   function readSetInput(weightSelector='#weight',repsSelector='#reps'){const step=stepData();if(!step)return null;const weightEl=$(weightSelector),repsEl=$(repsSelector);if(!weightEl||!repsEl)return null;const weight=weightEl.value.trim(),reps=repsEl.value.trim();if(weight===''||!Number.isFinite(Number(weight))||Number(weight)<0||Number(weight)>1000){toast('Enter a valid weight (0 is fine for bodyweight)');weightEl.focus();return null;}if(!Number.isInteger(Number(reps))||Number(reps)<1||Number(reps)>(timedExercise(step.id)?300:100)){toast(timedExercise(step.id)?'Enter a hold from 1–300 seconds':'Enter a valid repetition count');repsEl.focus();return null;}return{weight:Number(weight),reps:Number(reps)};}
   function handleAction(action,el){let s=state.active,step=stepData();
+    if(action==='journey-tab'){
+      if(!['journey','numbers'].includes(el.dataset.tab))return;
+      journeyTab=el.dataset.tab;render();scrollTop();return;
+    }
+    if(action==='save-comparison-profile'){
+      const age=Number($('#compare-age')?.value),height=Number($('#compare-height')?.value);
+      const cohort=$('#compare-group')?.value;
+      if(!Number.isInteger(age)||age<18||age>100||!Number.isFinite(height)||height<120||height>230||!['men','women','all'].includes(cohort)){
+        toast('Enter a valid age, height in cm, and comparison group');return;
+      }
+      state.comparisonProfile={age,heightCm:height,cohort};
+      save();render();toast('Comparison settings saved on this device');return;
+    }
     if(action==='save-milestone'){
       const id=el.dataset.id;if(!Object.prototype.hasOwnProperty.call(MILESTONE_DEFAULTS,id))return;
       const timed=timedExercise(id),weight=timed?0:Number($('#milestone-weight-'+id)?.value);
