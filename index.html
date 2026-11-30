@@ -952,7 +952,7 @@
   const FUN_REF={carKg:1500,elephantKg:4000,pitchMetres:105};
   function latestBodyMeasurement(field){
     return state.measurements.filter(x=>x?.[field]!==null&&x?.[field]!==undefined&&Number(x[field])>0)
-      .slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||null;
+      .slice().reverse().sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||null;
   }
   function comparisonSummary(){
     const p=state.comparisonProfile||{},age=Number(p.age),height=Number(p.heightCm);
