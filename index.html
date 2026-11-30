@@ -985,8 +985,21 @@
       .flatMap(s=>(s.steps||[]).filter(x=>x.id==='cardio'&&x.done))
       .reduce((n,x)=>n+Math.max(0,Number(x.actual?.minutes??x.minutes)||0),0);
   }
+  // A treadmill's incline is a gradient, not an angle. Belt distance is along the slope.
+  function treadmillMotion(step){
+    if(step?.type!=='tread'||!step.done)return null;
+    const minutes=Number(step.actual?.minutes??step.minutes);
+    const speed=Number(step.actual?.speed);
+    if(!Number.isFinite(minutes)||minutes<=0||minutes>120||!Number.isFinite(speed)||speed<0.5||speed>25)return null;
+    const metres=speed*1000*minutes/60;
+    const rawIncline=step.actual?.incline;
+    const incline=rawIncline===undefined||rawIncline===null||String(rawIncline).trim()===''?null:Number(rawIncline);
+    const grade=incline!==null&&Number.isFinite(incline)&&incline>=0&&incline<=15?incline/100:null;
+    const metresUp=grade===null?null:metres*grade/Math.sqrt(1+grade*grade);
+    return {metres,metresUp,minutes,speed,incline:grade===null?null:incline};
+  }
   function realWorldTotals(sessions){
-    let kgReps=0,metres=0,walksWithSpeed=0,walksWithoutSpeed=0,workouts=0,highDumbbellSets=0;
+    let kgReps=0,metres=0,metresUp=0,walksWithSpeed=0,walksWithoutSpeed=0,walksWithElevation=0,walksWithoutElevation=0,workouts=0,highDumbbellSets=0;
     for(const session of sessions){
       if(!session?.finishedAt)continue;
       workouts++;
@@ -995,14 +1008,17 @@
         .reduce((n,x)=>n+(x.sets||[]).filter(y=>y.completed&&Number(y.weight)>30).length,0);
       for(const x of session.steps||[]){
         if(x.type!=='tread'||!x.done)continue;
-        const mins=Number(x.actual?.minutes??x.minutes),speed=Number(x.actual?.speed);
-        if(Number.isFinite(mins)&&mins>0&&Number.isFinite(speed)&&speed>0&&speed<=25){
-          metres+=speed*1000*mins/60;walksWithSpeed++;
+        const motion=treadmillMotion(x);
+        if(motion){
+          metres+=motion.metres;walksWithSpeed++;
+          if(motion.metresUp!==null){metresUp+=motion.metresUp;walksWithElevation++;}
+          else walksWithoutElevation++;
         }else walksWithoutSpeed++;
       }
     }
-    return {kgReps:Math.round(kgReps),metres:Math.round(metres),walksWithSpeed,walksWithoutSpeed,workouts,highDumbbellSets,
-      cars:kgReps/FUN_REF.carKg,elephants:kgReps/FUN_REF.elephantKg,pitches:metres/FUN_REF.pitchMetres};
+    return {kgReps:Math.round(kgReps),metres:Math.round(metres),metresUp:Math.round(metresUp),
+      walksWithSpeed,walksWithoutSpeed,walksWithElevation,walksWithoutElevation,workouts,highDumbbellSets,
+      floors:metresUp/3,cars:kgReps/FUN_REF.carKg,elephants:kgReps/FUN_REF.elephantKg,pitches:metres/FUN_REF.pitchMetres};
   }
   function realWorldSummary(now=new Date()){
     const sessions=state.sessions.filter(s=>s?.finishedAt&&s.finishedAt<=now.getTime());
