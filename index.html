@@ -138,6 +138,13 @@
     .journey-switcher button{background:#17231c;border:1px solid #465a48;color:#b8cab9;border-radius:13px;min-height:48px;padding:8px;font-size:13px;font-weight:800}
     .journey-switcher button.active{color:#142018;background:var(--accent);border-color:var(--accent)}
     .realworld-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .fun-stats-preview{display:flex;align-items:center;gap:11px;width:100%;min-height:66px;margin:12px 0;padding:11px 14px;border:1px solid #526d4e;border-radius:15px;background:#213525;color:#f5f8f4;text-align:left;cursor:pointer}
+    .fun-stats-preview:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+    .fun-stats-preview-icon{font-size:25px;flex-shrink:0}
+    .fun-stats-preview-copy{flex:1;min-width:0;display:grid;gap:5px}
+    .fun-stats-preview-copy strong{font-size:13px}
+    .fun-stats-preview-copy small{font-size:11px;color:#bcd1bd;line-height:1.4}
+    .fun-stats-preview>span:last-child{font-size:25px;color:var(--accent)}
     .realworld-climb{grid-column:1/-1}
     .realworld-card{min-width:0;border:1px solid #4f6d4c;background:linear-gradient(145deg,#283e2b,#1a2a20);padding:14px;border-radius:17px;display:grid;align-content:start;gap:8px}
     .realworld-icon{font-size:30px;line-height:1.2}
@@ -1343,6 +1350,14 @@
         <button class="btn primary block" style="margin-top:10px" data-action="save-measure">Save measurement</button>`:''}
     </section>`;
   }
+  function funStatsPreview(){
+    const climb=realWorldSummary().month;
+    const detail=climb.walksWithElevation?'↑ '+fmtN(climb.metresUp)+' m climbed this month · about '+Math.round(climb.floors)+' storeys':'Log treadmill speed and incline to see your climb';
+    return `<button class="fun-stats-preview" type="button" data-action="open-fun-stats">
+      <span class="fun-stats-preview-icon" aria-hidden="true">⛰️</span>
+      <span class="fun-stats-preview-copy"><strong>Fun stats &amp; comparisons</strong><small>${esc(detail)}</small></span>
+      <span aria-hidden="true">›</span></button>`;
+  }
   function todayView(){
     if(state.active)return liveView();
     const date=nextWorkoutDate(),variant=nextWorkoutVariant(),now=new Date();
@@ -1363,6 +1378,7 @@
         <div><span class="small muted">This week</span><strong>${count} <small>/ 3 workouts</small></strong></div>
         <button type="button" class="journey-home-button" data-nav="journey"><span class="small muted">Training journey ↗</span><strong>Level ${xp.level} <small>· ${xp.next} XP to next</small></strong></button>
       </div>
+      ${funStatsPreview()}
       ${weighInReminderMarkup()}
       ${quickMeasurementMarkup()}
       ${proteinMarkup()}
@@ -1897,6 +1913,9 @@
   }
   function readSetInput(weightSelector='#weight',repsSelector='#reps'){const step=stepData();if(!step)return null;const weightEl=$(weightSelector),repsEl=$(repsSelector);if(!weightEl||!repsEl)return null;const weight=weightEl.value.trim(),reps=repsEl.value.trim();if(weight===''||!Number.isFinite(Number(weight))||Number(weight)<0||Number(weight)>1000){toast('Enter a valid weight (0 is fine for bodyweight)');weightEl.focus();return null;}if(!Number.isInteger(Number(reps))||Number(reps)<1||Number(reps)>(timedExercise(step.id)?300:100)){toast(timedExercise(step.id)?'Enter a hold from 1–300 seconds':'Enter a valid repetition count');repsEl.focus();return null;}return{weight:Number(weight),reps:Number(reps)};}
   function handleAction(action,el){let s=state.active,step=stepData();
+    if(action==='open-fun-stats'){
+      journeyTab='numbers';view='journey';render();scrollTop();return;
+    }
     if(action==='journey-tab'){
       if(!['journey','numbers'].includes(el.dataset.tab))return;
       journeyTab=el.dataset.tab;render();scrollTop();return;
