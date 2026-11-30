@@ -405,6 +405,49 @@
     .timed-entry .quick-number input{text-align:center}
     .timed-hold-panel button{min-height:45px}
     @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+    /* Workout-first mobile layout: bring the next tap into view. */
+    .active-header{padding:9px 0 8px;min-height:0}
+    .active-header .brandmark{width:30px;height:30px;border-radius:9px;font-size:17px}
+    .active-header .brandname{font-size:20px}
+    .active-header .header-right{font-size:10px;letter-spacing:.15px}
+    .workout-header{margin:0 0 10px}
+    .workout-header h2{font-size:15px;line-height:1.15;font-weight:780;letter-spacing:0;margin:4px 0 0}
+    .workout-header .eyebrow{font-size:9px;letter-spacing:1.1px}
+    .workout-header .btn{min-height:34px;padding:5px 10px}
+    .workout-header-progress{color:var(--muted);font-size:12px;font-weight:600}
+    .workout-header .progress{height:5px;margin-top:9px}
+    .lift-card{padding:14px 14px 17px;border-radius:17px}
+    .lift-card .focus-overline{gap:8px}
+    .lift-card .focus-overline .stepindicator{font-size:10px}
+    .lift-card .focus-overline .small{font-size:11px}
+    .lift-card h1{font-size:clamp(23px,6.5vw,32px);font-weight:820;line-height:1.13;letter-spacing:-.65px;margin:10px 0 8px}
+    .active-technique{margin:0 0 13px;color:var(--muted)}
+    .active-technique summary{display:inline-block;cursor:pointer;font-size:12px;color:#c8dbca;list-style:none;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+    .active-technique summary::-webkit-details-marker{display:none}
+    .active-technique summary:before{content:'ⓘ ';color:var(--accent)}
+    .active-technique .instruction{margin:7px 0 0;font-size:12px;line-height:1.4}
+    .set-heading strong{font-size:16px}
+    .set-heading .small{font-size:11px}
+    .active-set-controls{font-size:12px;margin:3px 0 9px}
+    .set-stepper{padding:2px}
+    .set-stepper button{width:32px;height:34px;font-size:21px}
+    .set-chips{margin:9px 0 12px}
+    .set-chips .setchip{min-width:36px;min-height:34px}
+    .rest-focus{padding:12px;border-radius:13px;margin:0 0 10px}
+    .rest-timer-top{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:0 0 10px}
+    .rest-focus .rest-timer-top .count{margin:0;font-size:clamp(34px,10vw,47px);letter-spacing:-1.6px;line-height:1;font-weight:850;white-space:nowrap}
+    .rest-focus .rest-timer-top .stepindicator{text-align:left;font-size:10px;letter-spacing:1px}
+    .rest-actions{grid-template-columns:1fr 1fr;gap:6px}
+    .rest-actions .btn{min-height:39px;font-size:12px;padding:7px 8px}
+    .rest-actions [data-action="skip-rest"]{grid-column:1/-1;min-height:43px;font-size:14px}
+    .rest-more{font-size:11px;color:var(--muted);margin-top:7px;text-align:left}
+    .rest-more summary{cursor:pointer;padding:4px 1px}
+    .rest-more .rest-presets{margin-top:7px}
+    .rest-next-set .set-heading{margin-top:8px}
+    .rest-next-set .set-chips{margin-bottom:0}
+    @media(min-width:430px){.rest-actions{grid-template-columns:1fr 1fr}.rest-actions [data-action="skip-rest"]{grid-column:1/-1}}
+    @media(max-width:380px){.active-header .header-right{font-size:9px}.lift-card h1{font-size:24px}}
   </style>
 </head>
 <body>
