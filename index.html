@@ -138,6 +138,7 @@
     .journey-switcher button{background:#17231c;border:1px solid #465a48;color:#b8cab9;border-radius:13px;min-height:48px;padding:8px;font-size:13px;font-weight:800}
     .journey-switcher button.active{color:#142018;background:var(--accent);border-color:var(--accent)}
     .realworld-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .realworld-climb{grid-column:1/-1}
     .realworld-card{min-width:0;border:1px solid #4f6d4c;background:linear-gradient(145deg,#283e2b,#1a2a20);padding:14px;border-radius:17px;display:grid;align-content:start;gap:8px}
     .realworld-icon{font-size:30px;line-height:1.2}
     .realworld-card .stepindicator{font-size:9px;letter-spacing:.7px}
@@ -779,6 +780,11 @@
     }
     return {sets:completed.length,cardio,duration,best,improved,volume:totalVolume(session)};
   }
+  function finishedClimbMarkup(session){
+    const stats=realWorldTotals([session]);
+    if(!stats.walksWithElevation||stats.metresUp<=0)return '';
+    return '<p class="summary-best"><strong>⛰️ Uphill climb:</strong> About '+fmtN(stats.metresUp)+' metres — '+Math.round(stats.floors)+' building storeys (estimated).</p>';
+  }
   function finishedSummaryMarkup(session){
     if(!session)return '';
     const x=sessionSummary(session);
@@ -789,6 +795,7 @@
         <div><strong>${x.cardio}</strong><span>Cardio mins</span></div><div><strong>${fmtN(x.volume)}</strong><span>kg training volume</span></div>
       </div>
       ${x.best?`<p class="summary-best"><strong>Heaviest logged set:</strong> ${esc(x.best.step.title)} · ${fmtN(Number(x.best.set.weight))} ${esc(EXERCISES[x.best.step.id]?.unit||'kg')} × ${esc(x.best.set.reps)} reps</p>`:''}
+      ${finishedClimbMarkup(session)}
       <p class="small muted">${x.improved.length?`Improved: ${x.improved.map(v=>esc(v.name)+' ('+v.detail+')').join(', ')}.`:'Good baseline logged. Keep training and comparisons will appear here.'}</p>
       ${(() => {const earned=journeyLedger().find(e=>e.session.id===session.id);return earned?.xp?`<div class="journey-earned-summary"><strong>+${earned.xp} XP</strong><span>Earned towards your Training Journey</span></div>`:'';})()}
       <div class="flexwrap"><button class="btn primary" data-nav="coach">See Coach ${icon('arrow')}</button><button class="btn ghost" data-nav="journey">Training Journey</button></div></div>`;
@@ -1041,6 +1048,10 @@
         <span class="stepindicator">${label.toUpperCase()} · RECORDED DISTANCE</span>
         <strong>${stats.walksWithSpeed?format(stats.pitches):'—'} <small>football pitches</small></strong>
         <p>${stats.walksWithSpeed?`About ${format(stats.metres)} metres of logged treadmill walking. ${stats.walksWithoutSpeed?'Some walks have no speed recorded and are excluded.':''}`:'Record treadmill speed at the end of a walk to calculate distance honestly.'}</p></div>
+      <div class="realworld-card realworld-climb"><span class="realworld-icon" aria-hidden="true">⛰️</span>
+        <span class="stepindicator">${label.toUpperCase()} · ESTIMATED UPHILL CLIMB</span>
+        <strong>${stats.walksWithElevation?format(stats.metresUp):'—'} <small>metres climbed</small></strong>
+        <p>${stats.walksWithElevation?'About '+Math.round(stats.floors)+' building storeys (3 m each). '+(stats.walksWithoutElevation?'Some walks lack a recorded incline and are excluded.':''):'Enter treadmill speed and incline when completing your walk to estimate your climb.'}</p></div>
     </div>`;
   }
   function compareMarkup(){
@@ -1094,6 +1105,7 @@
         <strong>How these work</strong>
         <p class="small muted">“Weight moved” means training volume: each logged weight × completed reps, with both dumbbells counted for per-hand entries. This is not the mass of a single lift or the number of real cars you've hoisted.</p>
         <p class="small muted">Illustrations use a 1,500 kg car and a 4,000 kg elephant. Actual vehicles and elephants vary. A football pitch is 105 metres long (FIFA's recommended length). Distance is calculated only from completed treadmill logs with a recorded speed.</p>
+        <p class="small muted">Estimated uphill climb uses logged speed, time and incline. A treadmill incline is a gradient, so REPS converts belt distance into vertical rise. The comparison uses 3 metres per building storey and is not measured outdoor altitude. At 2.5 km/h, 15% incline for 15 minutes, that is approximately 93 metres or 31 storeys.</p>
         <p class="tiny muted" style="margin:0">Training history corrections update these numbers. <a href="https://football-technology.fifa.com/innovation/stadium-guidelines/technical-guidelines/stadiums-guidelines/pitch-dimensions-and-surrounding-areas" target="_blank" rel="noopener">FIFA pitch dimensions</a>.</p>
       </div>
       ${sectionTitle('Where you stand')}
@@ -1810,11 +1822,11 @@
     </td></tr>`;
   }
   function historyItem(s){
-    const expanded=expandedHistory===s.id;
+    const expanded=expandedHistory===s.id,climb=realWorldTotals([s]);
     const sets=(s.steps||[]).filter(x=>x.type==='strength').reduce((v,x)=>v+(x.sets||[]).filter(y=>y.completed).length,0);
     return `<button class="history-item" data-history="${esc(s.id)}" aria-expanded="${expanded}">
       <div class="row"><strong>Workout ${esc(s.variant)} ${s.partial?'<span class="tiny muted">(partial)</span>':''}</strong><span class="badge">${sets} sets</span></div>
-      <div class="small muted" style="margin-top:7px">${fmtDate(s.date)} · ${Math.max(1,Math.round(((s.finishedAt||s.startedAt)-s.startedAt)/60000))} min · ${fmtN(totalVolume(s))} kg total volume</div>
+      <div class="small muted" style="margin-top:7px">${fmtDate(s.date)} · ${Math.max(1,Math.round(((s.finishedAt||s.startedAt)-s.startedAt)/60000))} min · ${fmtN(totalVolume(s))} kg total volume${climb.walksWithElevation&&climb.metresUp>0?' · ↑'+fmtN(climb.metresUp)+' m estimated climb':''}</div>
     </button>${expanded?`<div class="history-details"><p class="tiny muted">Use Edit beside a set to correct a logging mistake. Your other sets and sessions are untouched.</p>
     <div class="history-table-wrap"><table><thead><tr><th>Exercise</th><th>Weight</th><th>Reps / hold</th></tr></thead><tbody>
     ${(s.steps||[]).map((x,si)=>x.type==='strength'?(x.sets||[]).map((set,i)=>set.completed?historyEditRow(s,x,si,set,i):'').join(''):`<tr><td>${esc(x.title)}</td><td colspan="2">${x.done?(x.actual?.minutes??x.minutes)+' min'+(x.id==='cardio'?', '+(x.actual?.incline??x.incline)+'% incline'+(x.actual?.speed?' @ '+x.actual.speed+' km/h':''):''):'Not completed'}</td></tr>`).join('')}
