@@ -39,6 +39,15 @@
     .xpbar{height:12px;background:#13221b;border-radius:99px;margin:12px 0;overflow:hidden}
     .xpbar>div{height:100%;border-radius:99px;background:var(--accent)}
     .coach-card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:15px;margin:9px 0}
+    .weighin-nudge{border:1px solid #779d67;background:linear-gradient(145deg,#29412d,#1a2f22);border-radius:16px;padding:17px;margin:12px 0}
+    .weighin-nudge h3{margin:8px 0 9px;font-size:19px}
+    .weighin-nudge .small{line-height:1.5}
+    .weighin-nudge .flexwrap{margin-top:10px;gap:8px}
+    .weight-milestone{border-top:1px solid #3c4c3e;margin-top:14px;padding-top:12px}
+    .weight-milestone .row{gap:10px;align-items:center}
+    .weight-milestone .row strong{font-size:13px}
+    .weight-milestone .progress{margin-top:10px}
+    .weight-milestone p{margin:8px 0 0;line-height:1.5}
     .measurement-quick{margin-top:12px;margin-bottom:13px;padding:14px 16px}
     .measurement-quick h3{font-size:15px;margin:0}
     .measurement-quick .row{gap:10px;align-items:center}
@@ -426,7 +435,7 @@
   const DEFAULT = () => ({
     settings:{ warmup:6, cardio:15, incline:2, bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
-    planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, backupRemindedAt:0, sessions:[], measurements:[], active:null
+    planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, sessions:[], measurements:[], active:null
   });
   function load() {
     let saved;
@@ -446,6 +455,7 @@
       proteinDays:saved.proteinDays&&typeof saved.proteinDays==='object'?saved.proteinDays:{},
       exerciseNotes:saved.exerciseNotes&&typeof saved.exerciseNotes==='object'?saved.exerciseNotes:{},
       lastBackupAt:Number(saved.lastBackupAt)||0,backupRemindedAt:Number(saved.backupRemindedAt)||0,
+      weighInRemindAfter:Number(saved.weighInRemindAfter)||0,
       sessions:Array.isArray(saved.sessions)?saved.sessions:[],
       measurements:Array.isArray(saved.measurements)?saved.measurements:[],
       active:saved.active&&Array.isArray(saved.active.steps)?saved.active:null
@@ -1247,6 +1257,48 @@
     return 'Stay consistent. Once the same duration and incline feel easy across two walks, progress one setting gently.';
   }
 
+
+  function weighInStatus(now=new Date()){
+    const last=latestBodyMeasurement('weight');
+    const todayDay=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000;
+    const when=last?new Date(last.date+'T12:00:00'):null;
+    const lastDay=when&&Number.isFinite(when.getTime())?Date.UTC(when.getFullYear(),when.getMonth(),when.getDate())/86400000:null;
+    const daysSince=lastDay===null?null:todayDay-lastDay;
+    const due=!last||daysSince>=7;
+    const snoozed=(Number(state.weighInRemindAfter)||0)>now.getTime();
+    return {last,daysSince,due,snoozed,show:due&&!snoozed&&!state.active};
+  }
+  function weighInProgress(){
+    const list=state.measurements.filter(x=>Number(x?.weight)>0).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    if(!list.length)return null;
+    const start=Number(list[0].weight),current=Number(latestBodyMeasurement('weight')?.weight);
+    if(!Number.isFinite(start)||!Number.isFinite(current)||start<20||start>400||current<20||current>400)return null;
+    const goal=Math.round(start*.95),lost=Math.round((start-current)*10)/10;
+    return {start,current,goal,lost,remaining:Math.max(0,Math.round((current-goal)*10)/10),
+      progress:Math.min(100,Math.max(0,Math.round(lost/Math.max(.1,start-goal)*100)))};
+  }
+  function weighInProgressMarkup(){
+    const p=weighInProgress();
+    if(!p)return '';
+    const next=weighInStatus(),nextLabel=next.last?new Date(next.last.date+'T12:00:00'):null;
+    if(nextLabel)nextLabel.setDate(nextLabel.getDate()+7);
+    const change=p.lost>=0?fmtN(p.lost)+' kg down from '+fmtN(p.start)+' kg':fmtN(-p.lost)+' kg above your starting '+fmtN(p.start)+' kg';
+    const remains=p.remaining===0?'Goal reached':fmtN(p.remaining)+' kg to first goal';
+    return `<div class="weight-milestone"><div class="row"><strong>First weight goal: ${fmtN(p.goal)} kg</strong><span class="small muted">${p.progress}%</span></div>
+      <div class="progress" role="progressbar" aria-label="Progress towards first weight goal" aria-valuenow="${p.progress}" aria-valuemin="0" aria-valuemax="100"><div style="width:${p.progress}%"></div></div>
+      <p class="tiny muted">${esc(change)} · ${esc(remains)}</p>
+      ${!next.due&&nextLabel?`<p class="tiny muted">Next weekly weigh-in: ${fmtDate(localDate(nextLabel))}</p>`:''}</div>`;
+  }
+  function weighInReminderMarkup(now=new Date()){
+    const status=weighInStatus(now);
+    if(!status.show)return '';
+    const note=status.last?'Last recorded: '+fmtN(Number(status.last.weight))+' kg on '+fmtDate(status.last.date)+'.':'Log your first weight to set your baseline.';
+    return `<section class="weighin-nudge" aria-label="Weekly weigh-in"><span class="stepindicator">WEEKLY CHECK-IN</span>
+      <h3>Time for your weigh-in</h3><p class="small muted">${esc(note)} Waist measurement is optional.</p>
+      <div class="flexwrap"><button class="btn primary smallbtn" data-action="weighin-now">Log weight</button>
+        <button class="btn ghost smallbtn" data-action="weighin-later">Remind me in 2 days</button></div>
+      <p class="tiny muted" style="margin:9px 0 0">Appears when you open Today, not as a phone notification.</p></section>`;
+  }
   function quickMeasurementMarkup(){
     const latest=state.measurements.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
     const summary=latest?[
@@ -1256,6 +1308,7 @@
     return `<section class="panel measurement-quick">
       <div class="row"><div><h3>Weight &amp; waist</h3><p class="small muted" style="margin:4px 0 0">${esc(summary)}${latest?' · '+esc(fmtDate(latest.date)):''}</p></div>
       <button class="btn smallbtn ${showMeasureForm?'ghost':'primary'}" data-action="toggle-measure">${showMeasureForm?'Close':'Log'}</button></div>
+      ${weighInProgressMarkup()}
       ${showMeasureForm?`<p class="small muted" style="margin:12px 0 0">Optional weekly check-in — either value is fine.</p>
         <div class="stepgrid" style="margin-top:12px"><div class="field"><label for="bodyweight">Body weight (kg)</label><input id="bodyweight" type="number" min="20" max="400" step="0.1" inputmode="decimal" placeholder="Optional"></div>
         <div class="field"><label for="waist">Waist (cm)</label><input id="waist" type="number" min="20" max="250" step="0.5" inputmode="decimal" placeholder="Optional"></div></div>
@@ -1282,6 +1335,7 @@
         <div><span class="small muted">This week</span><strong>${count} <small>/ 3 workouts</small></strong></div>
         <button type="button" class="journey-home-button" data-nav="journey"><span class="small muted">Training journey ↗</span><strong>Level ${xp.level} <small>· ${xp.next} XP to next</small></strong></button>
       </div>
+      ${weighInReminderMarkup()}
       ${quickMeasurementMarkup()}
       ${proteinMarkup()}
       ${backupReminder()}
@@ -2081,8 +2135,14 @@
     if(action==='skip'&&s){if(!confirm(`Skip ${step.title}? You can return to it from the workout list.`))return;step.skipped=true;s.rest=null;s.timer=null;s.exerciseBreak=null;return getStepAfter();}
     if(action==='jump'&&s){s.stepIndex=Number(el.dataset.step);s.rest=null;s.timer=null;s.exerciseBreak=null;save();render();scrollTop();return;}
     if(action==='end'&&s){if(!confirm('Finish and save this workout now, even if it is incomplete?'))return;finishWorkout();return;}
+    if(action==='weighin-now'){showMeasureForm=true;render();return;}
+    if(action==='weighin-later'){
+      if(!weighInStatus().due)return;
+      state.weighInRemindAfter=Date.now()+2*86400000;
+      save();render();toast('We will ask again in two days when you open REPS');return;
+    }
     if(action==='toggle-measure'){showMeasureForm=!showMeasureForm;render();return;}
-    if(action==='save-measure'){const a=$('#bodyweight').value,b=$('#waist').value;if(!a&&!b){toast('Enter a weight or waist measurement');return;}if((a&&(Number(a)<20||Number(a)>400))||(b&&(Number(b)<20||Number(b)>250))){toast('Please check the values');return;}state.measurements.push({date:localDate(),weight:a?Number(a):null,waist:b?Number(b):null});save();showMeasureForm=false;render();toast('Measurement saved');return;}
+    if(action==='save-measure'){const a=$('#bodyweight').value,b=$('#waist').value;if(!a&&!b){toast('Enter a weight or waist measurement');return;}if((a&&(Number(a)<20||Number(a)>400))||(b&&(Number(b)<20||Number(b)>250))){toast('Please check the values');return;}state.measurements.push({date:localDate(),weight:a?Number(a):null,waist:b?Number(b):null});if(a)state.weighInRemindAfter=0;save();showMeasureForm=false;render();toast('Measurement saved');return;}
     if(action==='delete-history'){if(!confirm('Delete this workout permanently? A local recovery copy will be kept.'))return;if(!createSafetyCopy('Before deleting a workout')){toast('Recovery copy failed; workout not deleted');return;}state.sessions=state.sessions.filter(x=>x.id!==el.dataset.id);expandedHistory=null;editingHistory=null;save();render();return;}
     if(action==='download-safety-copy'){
       const copy=safetyCopyInfo();
@@ -2141,7 +2201,7 @@
     }
     if(el.matches('[data-weight]')){const val=el.value.trim();if(val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>1000)){toast('Please enter a valid weight');render();return;}state.weights[el.dataset.weight]=val===''?'':Number(val);save();return;}if(el.matches('#importFile')&&el.files?.length){try{const raw=await el.files[0].text(),obj=JSON.parse(raw);if(obj.app!=='REPS'||!Array.isArray(obj.sessions)||!obj.settings||!obj.weights){toast('Not a valid REPS backup');return;}if(!confirm('Importing replaces current progress on this device. A local recovery copy will be kept. Continue?'))return;if(!createSafetyCopy('Before importing a backup')){toast('Cannot create recovery copy; import cancelled');return;}const d=DEFAULT();state={settings:{...d.settings,...Object.fromEntries(Object.entries(obj.settings).filter(([key])=>key!=='comeback'))},weights:{...d.weights,...obj.weights},planned:obj.planned&&typeof obj.planned==='object'?obj.planned:{},milestones:obj.milestones&&typeof obj.milestones==='object'?obj.milestones:{},comparisonProfile:obj.comparisonProfile&&typeof obj.comparisonProfile==='object'?{...d.comparisonProfile,...obj.comparisonProfile}:d.comparisonProfile,xpMigration:obj.xpMigration&&Number.isFinite(Number(obj.xpMigration.cutoff))&&Number.isFinite(Number(obj.xpMigration.xp))?{cutoff:Number(obj.xpMigration.cutoff),xp:Math.max(0,Number(obj.xpMigration.xp))}:null,planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},threeSetDefaultsApplied:obj.threeSetDefaultsApplied===true,checkins:obj.checkins&&typeof obj.checkins==='object'?obj.checkins:{},proteinDays:obj.proteinDays&&typeof obj.proteinDays==='object'?obj.proteinDays:{},
         exerciseNotes:obj.exerciseNotes&&typeof obj.exerciseNotes==='object'?obj.exerciseNotes:{},
-        lastBackupAt:Number(obj.lastBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
+        lastBackupAt:Number(obj.lastBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,weighInRemindAfter:Number(obj.weighInRemindAfter)||0,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
   document.addEventListener('input',e=>{
     if(e.target.matches('[data-exercise-note]')){
       const id=e.target.dataset.exerciseNote;
