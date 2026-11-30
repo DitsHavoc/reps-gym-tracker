@@ -1621,7 +1621,7 @@
       ${walk?`<div class="panel tread-log">
         <h3>Log your actual walk</h3><div class="checkin-grid">
           <div class="field"><label for="walk-minutes">Minutes</label><input id="walk-minutes" type="number" min="1" max="120" step="1" inputmode="numeric" value="${esc(step.actual?.minutes??step.minutes)}"></div>
-          <div class="field"><label for="walk-incline">Incline %</label><input id="walk-incline" type="number" min="0" max="30" step="0.5" inputmode="decimal" value="${esc(step.actual?.incline??step.incline)}"></div>
+          <div class="field"><label for="walk-incline">Incline %</label><input id="walk-incline" type="number" min="0" max="15" step="0.5" inputmode="decimal" value="${esc(step.actual?.incline??step.incline)}"></div>
           <div class="field"><label for="walk-speed">Speed km/h</label><input id="walk-speed" type="number" min="0.5" max="25" step="0.1" inputmode="decimal" placeholder="Optional" value="${esc(step.actual?.speed??'')}"></div>
         </div><p class="small muted" style="margin:0">How did the walk feel? (Optional)</p>
         <div class="effort-buttons">${[['easy','Easy'],['good','Good'],['hard','Hard']].map(([key,label])=>`<button data-action="walk-effort" data-effort="${key}" class="${step.walkEffort===key?'chosen':''}">${label}</button>`).join('')}</div>
@@ -2125,7 +2125,7 @@
         const minuteText=$('#walk-minutes')?.value.trim(),inclineText=$('#walk-incline')?.value.trim(),speedText=$('#walk-speed')?.value.trim();
         const minutes=Number(minuteText),incline=Number(inclineText),speed=speedText===''?null:Number(speedText);
         if(!minuteText||!Number.isInteger(minutes)||minutes<1||minutes>120){toast('Enter 1–120 walking minutes');return;}
-        if(!inclineText||!Number.isFinite(incline)||incline<0||incline>30){toast('Enter a valid incline from 0–30%');return;}
+        if(!inclineText||!Number.isFinite(incline)||incline<0||incline>15){toast('Enter a valid incline from 0–15%');return;}
         if(speed!==null&&(!Number.isFinite(speed)||speed<0.5||speed>25)){toast('Check the treadmill speed');return;}
         step.actual={minutes,incline,speed,effort:step.walkEffort||null};
       }
