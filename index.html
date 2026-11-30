@@ -337,7 +337,7 @@
   const DEFAULT = () => ({
     settings:{ warmup:6, cardio:15, incline:2, bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
-    planned:{}, milestones:{}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, backupRemindedAt:0, sessions:[], measurements:[], active:null
+    planned:{}, milestones:{}, xpMigration:null, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, backupRemindedAt:0, sessions:[], measurements:[], active:null
   });
   function load() {
     let saved;
@@ -349,6 +349,7 @@
       weights:{...d.weights,...(saved.weights||{})},
       planned:saved.planned&&typeof saved.planned==='object'?saved.planned:{},
       milestones:saved.milestones&&typeof saved.milestones==='object'?saved.milestones:{},
+      xpMigration:saved.xpMigration&&Number.isFinite(Number(saved.xpMigration.cutoff))&&Number.isFinite(Number(saved.xpMigration.xp))?{cutoff:Number(saved.xpMigration.cutoff),xp:Math.max(0,Number(saved.xpMigration.xp))}:null,
       planSets:{A:{...(saved.planSets?.A||{})},B:{...(saved.planSets?.B||{})}},
       threeSetDefaultsApplied:saved.threeSetDefaultsApplied===true,
       checkins:saved.checkins&&typeof saved.checkins==='object'?saved.checkins:{},
@@ -703,7 +704,9 @@
     }catch{}finally{wakeLockPending=false;}
   }
 
-  function trainingXP(){
+
+  // Keep previously earned v17 XP when the journey system is first installed.
+  function legacyTrainingXP(){
     const sessions=state.sessions.filter(s=>s?.finishedAt).slice().sort((a,b)=>a.finishedAt-b.finishedAt);
     let xp=0,records=0;const best={};
     for(const session of sessions){
@@ -718,7 +721,119 @@
         if(step.id==='cardio'&&step.done)xp+=15;
       }
     }
-    return {xp,level:1+Math.floor(xp/250),progress:xp%250,next:250-xp%250,records};
+    return {xp,records};
+  }
+  function ensureXpMigration(){
+    if(state.xpMigration&&Number.isFinite(Number(state.xpMigration.cutoff))&&Number.isFinite(Number(state.xpMigration.xp)))return false;
+    state.xpMigration={cutoff:Date.now(),xp:legacyTrainingXP().xp};
+    return true;
+  }
+  const JOURNEY_XP_PER_LEVEL=250;
+  function mondayStamp(dateValue){
+    const d=new Date(dateValue);
+    if(!Number.isFinite(d.getTime()))return '';
+    d.setHours(12,0,0,0);
+    d.setDate(d.getDate()-(d.getDay()+6)%7);
+    return localDate(d);
+  }
+  function journeySessions(){
+    return state.sessions.filter(s=>s?.finishedAt&&['A','B'].includes(s.variant))
+      .slice().sort((a,b)=>Number(a.finishedAt)-Number(b.finishedAt));
+  }
+  function journeyValidSession(s){
+    return (s.steps||[]).filter(x=>x.type==='strength').reduce((n,x)=>
+      n+(x.sets||[]).filter(y=>y.completed).length,0)>=3;
+  }
+  function journeyCardio(s){
+    return (s.steps||[]).some(x=>x.id==='cardio'&&x.done&&Number(x.actual?.minutes??x.minutes??0)>=5);
+  }
+  function journeyEffort(s){
+    return (s.steps||[]).some(x=>x.type==='strength'&&['easy','good','hard'].includes(x.effort)
+      &&(x.sets||[]).some(y=>y.completed));
+  }
+  function journeyImproved(s,history){
+    for(const step of s.steps||[]){
+      if(step.type!=='strength'||!EXERCISES[step.id])continue;
+      const previous=history.slice().reverse().flatMap(old=>(old.steps||[]).filter(x=>x.type==='strength'&&x.id===step.id));
+      const last=previous.find(x=>(x.sets||[]).some(y=>y.completed));
+      if(!last)continue;
+      if(timedExercise(step.id)){
+        const holds=x=>(x.sets||[]).filter(y=>y.completed&&Number(y.reps)>0).map(y=>Number(y.reps));
+        const before=holds(last),current=holds(step);
+        if(before.length&&current.length&&Math.max(...current)>Math.max(...before))return true;
+        continue;
+      }
+      const valid=x=>(x.sets||[]).filter(y=>y.completed&&Number(y.reps)>=8&&Number(y.weight)>0);
+      const before=valid(last),current=valid(step);
+      if(!before.length||!current.length)continue;
+      const max=x=>Math.max(...x.map(y=>Number(y.weight)));
+      if(max(current)>max(before))return true;
+      if(fullStrength(step)&&fullStrength(last)&&step.sets.length===last.sets.length&&stableLoad(step)===stableLoad(last)&&stableLoad(step)>0
+          &&step.sets.reduce((n,y)=>n+Number(y.reps),0)>last.sets.reduce((n,y)=>n+Number(y.reps),0))return true;
+    }
+    return false;
+  }
+  function journeyLedger(){
+    const history=journeySessions(),seenDays=new Set(),weekDays={},entries=[];
+    for(let i=0;i<history.length;i++){
+      const session=history[i],valid=journeyValidSession(session);
+      const date=session.date||localDate(new Date(session.finishedAt));
+      const week=mondayStamp(date),dayKey=String(date);
+      const weekCount=weekDays[week]?.size||0;
+      const counts=valid&&!seenDays.has(dayKey)&&weekCount<3;
+      const detail={base:0,cardio:0,effort:0,improvement:0,weekly:0};
+      if(valid&&!seenDays.has(dayKey)){
+        seenDays.add(dayKey);
+        (weekDays[week]||(weekDays[week]=new Set())).add(dayKey);
+      }
+      const eligible=counts&&Number(session.finishedAt)>Number(state.xpMigration?.cutoff??Infinity);
+      if(eligible){
+        detail.base=80;
+        if(journeyCardio(session))detail.cardio=20;
+        if(journeyEffort(session))detail.effort=10;
+        if(journeyImproved(session,history.slice(0,i)))detail.improvement=20;
+        if(weekCount===2)detail.weekly=50;
+      }
+      entries.push({session,date,week,valid,credited:counts,legacy:Number(session.finishedAt)<=Number(state.xpMigration?.cutoff??Infinity),
+        detail,xp:Object.values(detail).reduce((sum,n)=>sum+n,0)});
+    }
+    return entries;
+  }
+  function journeyWeekData(week=mondayStamp(new Date())){
+    const entries=journeyLedger().filter(x=>x.week===week&&x.credited);
+    const sessions=entries.length;
+    const cardio=entries.filter(x=>journeyCardio(x.session)).length;
+    const effort=entries.filter(x=>journeyEffort(x.session)).length;
+    return {week,sessions,cardio,effort,xp:entries.reduce((n,x)=>n+x.xp,0),complete:sessions>=3};
+  }
+  function journeyAchievements(){
+    const hist=journeyLedger(),credited=hist.filter(x=>x.credited);
+    const threeWeeks=[...new Set(credited.map(x=>x.week))].filter(week=>credited.filter(x=>x.week===week).length===3).length;
+    const cardio=credited.filter(x=>journeyCardio(x.session)).length;
+    const effort=credited.filter(x=>journeyEffort(x.session)).length;
+    const personal=credited.reduce((acc,x,i)=>acc+(journeyImproved(x.session,credited.slice(0,i).map(y=>y.session))?1:0),0);
+    const count=credited.length;
+    const items=[
+      {id:'first',name:'First Steps',text:'Log your first proper gym session',value:count,target:1},
+      {id:'five',name:'Getting Started',text:'Complete 5 gym sessions',value:count,target:5},
+      {id:'ten',name:'In Your Rhythm',text:'Complete 10 gym sessions',value:count,target:10},
+      {id:'twentyfive',name:'Committed',text:'Complete 25 gym sessions',value:count,target:25},
+      {id:'week',name:'Full Week',text:'Three training days in one week',value:threeWeeks,target:1},
+      {id:'fourweeks',name:'Monthly Momentum',text:'Complete three workouts in four separate weeks',value:threeWeeks,target:4},
+      {id:'cardio',name:'Keep Moving',text:'Finish the incline walk in 5 sessions',value:cardio,target:5},
+      {id:'notes',name:'Training Aware',text:'Rate effort in 5 different workouts',value:effort,target:5},
+      {id:'improve',name:'Progress Made',text:'Improve a lift after an earlier workout',value:personal,target:1}
+    ];
+    return items.map(a=>({...a,progress:Math.min(a.value,a.target),unlocked:a.value>=a.target}));
+  }
+  function trainingXP(){
+    const ledger=journeyLedger();
+    const earned=ledger.reduce((sum,x)=>sum+x.xp,0),
+      carried=Number(state.xpMigration?.xp??legacyTrainingXP().xp),xp=carried+earned,
+      level=1+Math.floor(xp/JOURNEY_XP_PER_LEVEL),progress=xp%JOURNEY_XP_PER_LEVEL;
+    const improvements=ledger.filter(x=>x.credited&&journeyImproved(x.session,ledger.filter(y=>y.session.finishedAt<x.session.finishedAt).map(y=>y.session))).length;
+    return {xp,carried,earned,level,progress,next:JOURNEY_XP_PER_LEVEL-progress,records:improvements,
+      week:journeyWeekData(),badges:journeyAchievements().filter(x=>x.unlocked).length};
   }
   function exerciseTrend(id){
     if(timedExercise(id)){
@@ -1626,7 +1741,7 @@
       // Check the snapshot and save the current data first so this can be reversed.
       const replacement=copy.data;
       if(!Array.isArray(replacement.sessions)||!replacement.settings||!replacement.weights||!createSafetyCopy('Before restoring a recovery copy')){toast('Could not safely restore');return;}
-      state=replacement;editingHistory=null;expandedHistory=null;save();render();toast('Safety copy restored');return;
+      state=replacement;ensureXpMigration();editingHistory=null;expandedHistory=null;save();render();toast('Safety copy restored');return;
     }
     if(action==='export'||action==='share-backup'){
       const data=JSON.stringify({app:'REPS',version:2,exportedAt:new Date().toISOString(),...state},null,2);
@@ -1668,9 +1783,9 @@
       state.planned[id]={...(state.planned[id]||{}),[isWeight?'weight':'reps']:isWeight&&val===''?'':n};
       save();render();toast('Workout target saved');return;
     }
-    if(el.matches('[data-weight]')){const val=el.value.trim();if(val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>1000)){toast('Please enter a valid weight');render();return;}state.weights[el.dataset.weight]=val===''?'':Number(val);save();return;}if(el.matches('#importFile')&&el.files?.length){try{const raw=await el.files[0].text(),obj=JSON.parse(raw);if(obj.app!=='REPS'||!Array.isArray(obj.sessions)||!obj.settings||!obj.weights){toast('Not a valid REPS backup');return;}if(!confirm('Importing replaces current progress on this device. A local recovery copy will be kept. Continue?'))return;if(!createSafetyCopy('Before importing a backup')){toast('Cannot create recovery copy; import cancelled');return;}const d=DEFAULT();state={settings:{...d.settings,...Object.fromEntries(Object.entries(obj.settings).filter(([key])=>key!=='comeback'))},weights:{...d.weights,...obj.weights},planned:obj.planned&&typeof obj.planned==='object'?obj.planned:{},milestones:obj.milestones&&typeof obj.milestones==='object'?obj.milestones:{},planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},threeSetDefaultsApplied:obj.threeSetDefaultsApplied===true,checkins:obj.checkins&&typeof obj.checkins==='object'?obj.checkins:{},proteinDays:obj.proteinDays&&typeof obj.proteinDays==='object'?obj.proteinDays:{},
+    if(el.matches('[data-weight]')){const val=el.value.trim();if(val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>1000)){toast('Please enter a valid weight');render();return;}state.weights[el.dataset.weight]=val===''?'':Number(val);save();return;}if(el.matches('#importFile')&&el.files?.length){try{const raw=await el.files[0].text(),obj=JSON.parse(raw);if(obj.app!=='REPS'||!Array.isArray(obj.sessions)||!obj.settings||!obj.weights){toast('Not a valid REPS backup');return;}if(!confirm('Importing replaces current progress on this device. A local recovery copy will be kept. Continue?'))return;if(!createSafetyCopy('Before importing a backup')){toast('Cannot create recovery copy; import cancelled');return;}const d=DEFAULT();state={settings:{...d.settings,...Object.fromEntries(Object.entries(obj.settings).filter(([key])=>key!=='comeback'))},weights:{...d.weights,...obj.weights},planned:obj.planned&&typeof obj.planned==='object'?obj.planned:{},milestones:obj.milestones&&typeof obj.milestones==='object'?obj.milestones:{},xpMigration:obj.xpMigration&&Number.isFinite(Number(obj.xpMigration.cutoff))&&Number.isFinite(Number(obj.xpMigration.xp))?{cutoff:Number(obj.xpMigration.cutoff),xp:Math.max(0,Number(obj.xpMigration.xp))}:null,planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},threeSetDefaultsApplied:obj.threeSetDefaultsApplied===true,checkins:obj.checkins&&typeof obj.checkins==='object'?obj.checkins:{},proteinDays:obj.proteinDays&&typeof obj.proteinDays==='object'?obj.proteinDays:{},
         exerciseNotes:obj.exerciseNotes&&typeof obj.exerciseNotes==='object'?obj.exerciseNotes:{},
-        lastBackupAt:Number(obj.lastBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
+        lastBackupAt:Number(obj.lastBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
   document.addEventListener('input',e=>{
     if(e.target.matches('[data-exercise-note]')){
       const id=e.target.dataset.exerciseNote;
@@ -1681,7 +1796,7 @@
   window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(['today','plan','coach','history','settings'].includes(v)){view=v;render();}});
   document.addEventListener('visibilitychange',()=>syncWakeLock());
   if(['today','plan','coach','history','settings'].includes(location.hash.slice(1)))view=location.hash.slice(1);
-  if(upgradeThreeSetDefaults())save();
+  if(upgradeThreeSetDefaults()||ensureXpMigration())save();
   render();timerTick=setInterval(tick,300);
   if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
   </script>
