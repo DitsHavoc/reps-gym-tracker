@@ -535,7 +535,7 @@
   function toast(text){const el=$('#toast');el.textContent=text;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2800);}
   function icon(name){const p={home:'<path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/>',plan:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',history:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',coach:'<path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/>',settings:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',check:'<path d="m4 12 5 5L20 6"/>',arrow:'<path d="m5 12 14 0m-6-6 6 6-6 6"/>',back:'<path d="m19 12-14 0m6-6-6 6 6 6"/>',play:'<path d="m8 5 11 7-11 7z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',download:'<path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/>'}[name]||p.plan;return `<svg class="ui-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;}
   function navbar(){const arr=[['today','Today','home'],['plan','My plan','plan'],['coach','Coach','coach'],['history','History','history'],['settings','Settings','settings']];return `<nav class="nav" aria-label="Main navigation"><div class="nav-inner">${arr.map(([id,label,ic])=>`<button type="button" data-nav="${id}" class="${view===id||(id==='coach'&&view==='journey')?'active':''}" aria-current="${view===id||(id==='coach'&&view==='journey')?'page':'false'}">${icon(ic)}<span>${label}</span></button>`).join('')}</div></nav>`;}
-  function header(){return `<header><a class="brand" href="#today" aria-label="REPS home"><div class="brandmark">R</div><div class="brandname">REPS<span style="color:var(--accent)">.</span></div></a><div class="header-right">${state.active?'<span class="live-dot"></span><strong>SESSION IN PROGRESS</strong>':'YOUR TRAINING COMPANION'}</div></header>`;}
+  function header(){return `<header class="${state.active?'active-header':''}"><a class="brand" href="#today" aria-label="REPS home"><div class="brandmark">R</div><div class="brandname">REPS<span style="color:var(--accent)">.</span></div></a><div class="header-right">${state.active?'<span class="live-dot"></span><strong>SESSION IN PROGRESS</strong>':'YOUR TRAINING COMPANION'}</div></header>`;}
   function sectionTitle(title,meta=''){return `<div class="sectionhead"><h2>${title}</h2>${meta?`<span class="small muted">${meta}</span>`:''}</div>`;}
   function exerciseSets(id, variant){
     const chosen=Number(state.planSets?.[variant]?.[id]);
@@ -1543,13 +1543,12 @@
     const prior=s.steps?.[s.lastFinishedStepIndex];
     const pendingRating=prior?.type==='strength'&&prior!==step&&!prior.effort;
     return `<div class="workout-header">
-      <div class="row"><div><span class="eyebrow">WORKOUT ${esc(s.variant)} · ${fmtDate(s.date)}</span><h2>Keep it moving.</h2></div><button class="btn smallbtn ghost" data-action="back-plan">← Exit</button></div>
-      <div class="row small muted" style="margin:11px 0 7px"><span>Step ${s.stepIndex+1} of ${s.steps.length}</span><strong>${progress}% complete</strong></div>
+      <div class="row"><div><span class="eyebrow">WORKOUT ${esc(s.variant)} · ${fmtDate(s.date)}</span><h2>Step ${s.stepIndex+1} of ${s.steps.length} <span class="workout-header-progress">· ${progress}%</span></h2></div><button class="btn smallbtn ghost" data-action="back-plan">← Exit</button></div>
       <div class="progress"><div style="width:${progress}%"></div></div>
     </div>
     ${switching?exerciseBreakMarkup(s.exerciseBreak,step):`<section class="focuscard lift-card">
       <div class="focus-overline"><span class="stepindicator">${step.type==='tread'?'TREADMILL':'STRENGTH'}</span><span class="small muted">${step.type==='strength'?`${setDoneCount(step)} / ${step.targetSets} sets done`:`${step.minutes} min planned`}</span></div>
-      <h1>${esc(step.title)}</h1><p class="instruction">${esc(step.type==='strength'?EXERCISES[step.id].hint:step.desc)}</p>
+      <h1>${esc(step.title)}</h1><details class="active-technique"><summary>${step.type==='strength'?'Technique tips':'Walking guidance'}</summary><p class="instruction">${esc(step.type==='strength'?EXERCISES[step.id].hint:step.desc)}</p></details>
       ${step.type==='strength'?strengthMarkup(step):treadMarkup(step)}
     </section>`}
     ${!switching&&pendingRating?`<details class="disclosure workout-disclosure last-effort"><summary>Rate previous exercise: ${esc(prior.title)} (optional)</summary>${effortMarkup(prior)}</details>`:''}
@@ -1596,7 +1595,7 @@
     <div class="logged-list">${rows}</div><button class="text-link" data-action="undo-set">Undo last hold</button></details>`:'';
   if(finished)return `${heading}${chips}<div class="finish-exercise"><span class="completecheck">✓</span><h3>Planks complete</h3>${effortMarkup(step)}
     <button class="btn primary big block" data-action="next">${next?'Next: '+esc(next.title):'Finish workout'} ${icon('arrow')}</button></div>${review}${note}`;
-  if(resting)return `${heading}${chips}${restMarkup(s.rest)}${review}${note}`;
+  if(resting)return `${restMarkup(s.rest)}<div class="rest-next-set">${heading}${chips}</div>${review}${note}`;
   return `${heading}${chips}${lastTimeMarkup(step.id)}
     <div class="timed-hold-panel">
       <div class="stepindicator">PLANK HOLD TIMER</div>
@@ -1647,7 +1646,7 @@
         </div>
       </div>`;
     if(finished){const next=state.active.steps[state.active.stepIndex+1];return `${heading}${chips}<div class="finish-exercise"><span class="completecheck">✓</span><h3>Exercise complete</h3>${effortMarkup(step)}<button class="btn primary big block" data-action="next">${next?'Next: '+esc(next.title):'Finish workout'} ${icon('arrow')}</button></div>${review}${noteMarkup}`;}
-    if(resting)return `${heading}${chips}${restMarkup(state.active.rest)}<p class="small muted center-note">Set ${setIdx} saved. Your next set is ready when the timer finishes.</p>${review}${noteMarkup}`;
+    if(resting)return `${restMarkup(state.active.rest)}<div class="rest-next-set">${heading}${chips}</div>${review}${noteMarkup}`;
     return `${heading}${chips}${lastTimeMarkup(step.id)}
       <div class="entrypanel">
         <div class="stepgrid">
@@ -1674,17 +1673,19 @@
   }
   function remaining(timer){if(!timer)return 0;return timer.paused?timer.left:Math.max(0,Math.ceil((timer.until-Date.now())/1000));}
   function restMarkup(r){
-    return `<div class="timerpanel rest-focus"><div class="stepindicator">REST BETWEEN SETS</div>
-      <div class="count" id="clock-display" aria-label="Time remaining">${fmtTime(remaining(r))}</div>
+    return `<div class="timerpanel rest-focus">
+      <div class="rest-timer-top"><span class="stepindicator">REST BETWEEN SETS</span>
+        <strong class="count" id="clock-display" role="timer" aria-label="Time remaining">${fmtTime(remaining(r))}</strong></div>
       <div class="rest-actions">
+        <button class="btn primary" data-action="skip-rest">Ready for next set</button>
         <button class="btn ghost" data-action="toggle-rest">${r.paused?'Resume':'Pause'}</button>
         <button class="btn ghost" data-action="add-rest">+30 sec</button>
-        <button class="btn primary" data-action="skip-rest">Ready now</button>
       </div>
-      <div class="rest-presets"><span>Set remaining rest</span><div role="group" aria-label="Rest duration presets">
-        ${[60,90,120].map(n=>`<button type="button" class="rest-preset" data-action="preset-rest" data-seconds="${n}">${n}s</button>`).join('')}
-      </div></div>
-      <p class="tiny muted" style="margin:10px 0 0">Take longer if you need it. Rest until you can lift with good technique.</p>
+      <details class="rest-more"><summary>Adjust rest time</summary>
+        <div class="rest-presets"><div role="group" aria-label="Rest duration presets">
+          ${[60,90,120].map(n=>`<button type="button" class="rest-preset" data-action="preset-rest" data-seconds="${n}">${n}s</button>`).join('')}
+        </div></div>
+      </details>
     </div>`;
   }
   function treadMarkup(step){
