@@ -395,7 +395,7 @@
   const DEFAULT = () => ({
     settings:{ warmup:6, cardio:15, incline:2, bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
-    planned:{}, milestones:{}, xpMigration:null, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, backupRemindedAt:0, sessions:[], measurements:[], active:null
+    planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, backupRemindedAt:0, sessions:[], measurements:[], active:null
   });
   function load() {
     let saved;
@@ -407,6 +407,7 @@
       weights:{...d.weights,...(saved.weights||{})},
       planned:saved.planned&&typeof saved.planned==='object'?saved.planned:{},
       milestones:saved.milestones&&typeof saved.milestones==='object'?saved.milestones:{},
+      comparisonProfile:{...d.comparisonProfile,...(saved.comparisonProfile&&typeof saved.comparisonProfile==='object'?saved.comparisonProfile:{})},
       xpMigration:saved.xpMigration&&Number.isFinite(Number(saved.xpMigration.cutoff))&&Number.isFinite(Number(saved.xpMigration.xp))?{cutoff:Number(saved.xpMigration.cutoff),xp:Math.max(0,Number(saved.xpMigration.xp))}:null,
       planSets:{A:{...(saved.planSets?.A||{})},B:{...(saved.planSets?.B||{})}},
       threeSetDefaultsApplied:saved.threeSetDefaultsApplied===true,
@@ -419,7 +420,7 @@
       active:saved.active&&Array.isArray(saved.active.steps)?saved.active:null
     };
   }
-  let state=load(), view='today', planTab='A', planEditorOpen=false, expandedHistory=null, editingHistory=null, justFinishedId=null, showMeasureForm=false, chartExercise='leg_press', toastTimer;
+  let state=load(), view='today', journeyTab='journey', planTab='A', planEditorOpen=false, expandedHistory=null, editingHistory=null, justFinishedId=null, showMeasureForm=false, chartExercise='leg_press', toastTimer;
   let timerTick=null,wakeLock=null,wakeLockPending=false;
   function save(){ try {localStorage.setItem(STORAGE_KEY,JSON.stringify(state));} catch { toast('Could not save — storage may be full'); } }
   function safetyCopyInfo(){
@@ -895,6 +896,149 @@
       week:journeyWeekData(),badges:journeyAchievements().filter(x=>x.unlocked).length};
   }
 
+
+  // Reference: NHS England HSE 2024 Tables 2 & 4, measured adult weight and BMI.
+  // Population means are neither goals nor percentiles. Published 27 Jan 2026.
+  const HSE_2024={
+    '16-24':{low:16,high:24,bmi:{men:25.2,women:24.8,all:25.0},weight:{men:79.6,women:67.5,all:73.5}},
+    '25-34':{low:25,high:34,bmi:{men:27.4,women:27.3,all:27.4},weight:{men:87.0,women:73.2,all:80.5}},
+    '35-44':{low:35,high:44,bmi:{men:27.7,women:28.1,all:27.9},weight:{men:86.5,women:75.0,all:80.4}},
+    '45-54':{low:45,high:54,bmi:{men:28.6,women:28.7,all:28.6},weight:{men:89.3,women:76.3,all:82.8}},
+    '55-64':{low:55,high:64,bmi:{men:28.9,women:28.6,all:28.7},weight:{men:89.0,women:75.3,all:82.2}},
+    '65-74':{low:65,high:74,bmi:{men:28.9,women:28.3,all:28.6},weight:{men:87.6,women:72.2,all:79.6}},
+    '75+':{low:75,high:120,bmi:{men:28.1,women:27.7,all:27.8},weight:{men:81.2,women:72.2,all:74.5}}
+  };
+  const FUN_REF={carKg:1500,elephantKg:4000,pitchMetres:105};
+  function latestBodyMeasurement(field){
+    return state.measurements.filter(x=>x?.[field]!==null&&x?.[field]!==undefined&&Number(x[field])>0)
+      .slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||null;
+  }
+  function comparisonSummary(){
+    const p=state.comparisonProfile||{},age=Number(p.age),height=Number(p.heightCm);
+    const group=Object.entries(HSE_2024).find(([key,row])=>Number.isInteger(age)&&age>=18&&age>=row.low&&age<=row.high);
+    const cohort=['men','women','all'].includes(p.cohort)?p.cohort:'all';
+    const record=latestBodyMeasurement('weight'),weight=Number(record?.weight||0);
+    const bmi=height>=120&&height<=230&&weight>=20&&weight<=400?weight/(height/100)**2:null;
+    const peer=group?.[1]||null;
+    const baseline=state.measurements.filter(x=>Number(x.weight)>0).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];
+    const startingWeight=baseline?Number(baseline.weight):null;
+    const waistRecord=latestBodyMeasurement('waist');
+    const waist=Number(waistRecord?.waist)>0?Number(waistRecord.waist):null;
+    const ratio=height>=120&&height<=230&&waist?waist/height:null;
+    const category=bmi===null?null:bmi<18.5?'Below standard range':bmi<25?'Standard healthy range':bmi<30?'Overweight BMI range':bmi<40?'Obesity BMI range':'Severe obesity BMI range';
+    return {age:age>=18&&age<=100?age:null,height:height>=120&&height<=230?height:null,cohort,
+      group:group?.[0]||null,peer,weight:weight||null,bmi,category,waist,ratio,
+      weightDate:record?.date||null,startingWeight};
+  }
+  function ageStrengthDays(end=new Date()){
+    const max=end.getTime(),min=max-7*86400000,dates=new Set();
+    for(const s of state.sessions){
+      const t=Number(s.finishedAt);if(!Number.isFinite(t)||t<=min||t>max)continue;
+      if(journeyValidSession(s))dates.add(String(s.date||localDate(new Date(t))));
+    }
+    return dates.size;
+  }
+  function cardioInLastSevenDays(end=new Date()){
+    const max=end.getTime(),min=max-7*86400000;
+    return state.sessions.filter(s=>s.finishedAt>min&&s.finishedAt<=max)
+      .flatMap(s=>(s.steps||[]).filter(x=>x.id==='cardio'&&x.done))
+      .reduce((n,x)=>n+Math.max(0,Number(x.actual?.minutes??x.minutes)||0),0);
+  }
+  function realWorldTotals(sessions){
+    let kgReps=0,metres=0,walksWithSpeed=0,walksWithoutSpeed=0,workouts=0;
+    for(const session of sessions){
+      if(!session?.finishedAt)continue;
+      workouts++;
+      kgReps+=totalVolume(session);
+      for(const x of session.steps||[]){
+        if(x.type!=='tread'||!x.done)continue;
+        const mins=Number(x.actual?.minutes??x.minutes),speed=Number(x.actual?.speed);
+        if(Number.isFinite(mins)&&mins>0&&Number.isFinite(speed)&&speed>0&&speed<=25){
+          metres+=speed*1000*mins/60;walksWithSpeed++;
+        }else walksWithoutSpeed++;
+      }
+    }
+    return {kgReps:Math.round(kgReps),metres:Math.round(metres),walksWithSpeed,walksWithoutSpeed,workouts,
+      cars:kgReps/FUN_REF.carKg,elephants:kgReps/FUN_REF.elephantKg,pitches:metres/FUN_REF.pitchMetres};
+  }
+  function realWorldSummary(now=new Date()){
+    const sessions=state.sessions.filter(s=>s?.finishedAt&&s.finishedAt<=now.getTime());
+    const ym=localDate(now).slice(0,7),last=sessions.slice().sort((a,b)=>b.finishedAt-a.finishedAt)[0];
+    return {month:realWorldTotals(sessions.filter(s=>(s.date||'').startsWith(ym))),
+      latest:last?realWorldTotals([last]):null,lastDate:last?.date||null,
+      all:realWorldTotals(sessions)};
+  }
+  function realWorldCards(stats,period){
+    const volume=stats.kgReps;
+    const label=period==='latest'?'Last session':'This month';
+    const cars=volume/FUN_REF.carKg,elephants=volume/FUN_REF.elephantKg;
+    const format=n=>(Math.round(n*10)/10).toLocaleString('en-GB',{maximumFractionDigits:1});
+    return `<div class="realworld-cards">
+      <div class="realworld-card"><span class="realworld-icon" aria-hidden="true">🏋️</span>
+        <span class="stepindicator">${label.toUpperCase()} · LOAD × REPS</span>
+        <strong>${format(volume)} <small>kg-reps</small></strong><p>That's about ${format(cars)} illustrative family cars — or ${format(elephants)} illustrative elephants — added up across all your logged repetitions.</p></div>
+      <div class="realworld-card"><span class="realworld-icon" aria-hidden="true">⚽</span>
+        <span class="stepindicator">${label.toUpperCase()} · RECORDED DISTANCE</span>
+        <strong>${stats.walksWithSpeed?format(stats.pitches):'—'} <small>football pitches</small></strong>
+        <p>${stats.walksWithSpeed?`About ${format(stats.metres)} metres of logged treadmill walking. ${stats.walksWithoutSpeed?'Some walks have no speed recorded and are excluded.':''}`:'Record treadmill speed at the end of a walk to calculate distance honestly.'}</p></div>
+    </div>`;
+  }
+  function compareMarkup(){
+    const c=comparisonSummary(),profile=state.comparisonProfile||{},age=c.age,peer=c.peer,cohort=c.cohort;
+    const cohortName=cohort==='men'?'men':cohort==='women'?'women':'all adults';
+    const numeric=(x)=>fmtN(Math.round(x*10)/10);
+    const strength=ageStrengthDays(),cardio=cardioInLastSevenDays();
+    return `<section class="panel comparison-panel">
+      <h3>Compare with people your age</h3>
+      <p class="small muted">England's measured 2024 survey, grouped by age. This is population context, not an individual ranking or fitness test.</p>
+      <div class="comparison-profile">
+        <div class="field"><label for="compare-age">Age</label><input id="compare-age" type="number" min="18" max="100" inputmode="numeric" step="1" placeholder="e.g. 44" value="${esc(profile.age??'')}"></div>
+        <div class="field"><label for="compare-height">Height (cm)</label><input id="compare-height" type="number" min="120" max="230" inputmode="decimal" step="0.1" placeholder="e.g. 170" value="${esc(profile.heightCm??'')}"></div>
+        <div class="field"><label for="compare-group">Compare with</label><select id="compare-group">
+          ${[['all','All adults'],['men','Men'],['women','Women']].map(([val,text])=>`<option value="${val}" ${cohort===val?'selected':''}>${text}</option>`).join('')}
+        </select></div>
+      </div>
+      <button class="btn primary block" data-action="save-comparison-profile">Save comparison settings</button>
+      <p class="tiny muted" style="margin:10px 0 0">Settings stay on this device and in your own backups. No account or external sharing is needed.</p>
+      ${age&&peer?`<div class="comparison-results"><div class="comparison-inline">
+        <div><span class="tiny muted">Your BMI ${c.weight?'· '+numeric(c.weight)+' kg':'· weigh yourself in Today'}</span><strong>${c.bmi?numeric(c.bmi):'—'}</strong><span class="tiny muted">${esc(c.category||'Add your height and a weight')}</span></div>
+        <div><span class="tiny muted">Survey mean BMI</span><strong>${numeric(peer.bmi[cohort])}</strong><span class="tiny muted">${esc(cohortName)} aged ${esc(c.group)} · England, 2024</span></div>
+      </div>
+      ${c.bmi?`<div class="bmi-position"><div class="bmi-colour-bar" aria-hidden="true"><span style="left:${Math.max(0,Math.min(100,(c.bmi-15)/30*100))}%"></span></div>
+        <div class="row tiny muted"><span>15</span><span>25</span><span>30</span><span>45+</span></div>
+        <p class="small">Your BMI is <strong>${numeric(Math.abs(c.bmi-peer.bmi[cohort]))} points ${c.bmi>=peer.bmi[cohort]?'above':'below'}</strong> the mean of this age group. That isn't a percentile, and the survey average is not a healthy-weight target.</p>
+        ${c.startingWeight?`<p class="small muted">First milestone (5% below your first logged ${numeric(c.startingWeight)} kg): <strong>${numeric(c.startingWeight*.95)} kg</strong>. Next milestone (10%): <strong>${numeric(c.startingWeight*.9)} kg</strong>.</p>`:''}
+      </div>`:'<p class="small muted">Add a body-weight measurement on Today and your height above to see your BMI alongside the survey average.</p>'}
+      <p class="tiny muted">The survey mean weight for ${esc(cohortName)} aged ${esc(c.group)} was ${numeric(peer.weight[cohort])} kg; it includes people of different heights. BMI is the fairer height-adjusted comparison, but still cannot separate muscle and fat.</p>
+      ${c.ratio?`<p class="small"><strong>Waist-to-height ratio:</strong> ${c.ratio.toFixed(2)}. The NHS suggests aiming below 0.50; it may be a useful second measure alongside weight.</p>`:'<p class="small muted">Log a tape-measured waist to compare with the NHS waist-to-height guide. Clothing size is not a measurement.</p>'}
+      </div>`:'<p class="small muted" style="margin-top:16px">Enter your age and height to see the age-group comparison. REPS does not guess your demographic information.</p>'}
+      <p class="tiny muted comparison-source">Source: <a href="https://digital.nhs.uk/data-and-information/publications/statistical/health-survey-for-england/2024/health-survey-for-england-2024-data-tables" target="_blank" rel="noopener">NHS England — HSE 2024, Tables 2 &amp; 4</a>.</p>
+    </section>
+    <section class="panel guidelines-panel"><h3>How do you compare with health guidelines?</h3>
+      ${journeyQuestRow('Strength training days (past 7 days)',strength,2,'UK adult guideline: strength work on 2+ days per week')}
+      ${journeyQuestRow('Recorded treadmill minutes (past 7 days)',cardio,150,'150 minutes of moderate activity per week is the adult goal')}
+      <p class="tiny muted" style="margin-top:12px">Only workouts logged in REPS count here. Treadmill time isn't verified as moderate intensity, and walking or other activity outside REPS isn't included. Reaching the bar does not mean a full clinical assessment.</p>
+      <p class="tiny muted">Source: <a href="https://www.gov.uk/government/publications/physical-activity-guidelines-uk-chief-medical-officers-report/uk-chief-medical-officers-physical-activity-guidelines" target="_blank" rel="noopener">UK Chief Medical Officers' physical activity guidelines</a>, refreshed July 2026.</p>
+    </section>`;
+  }
+  function numbersView(){
+    const stats=realWorldSummary();
+    return `<div class="page-intro"><p class="eyebrow">What the numbers mean</p><h1>Your numbers, in perspective.</h1>
+      <p class="small muted">Real comparisons and a bit of fun — with the maths behind them.</p></div>
+      ${sectionTitle('Your gym, in the real world')}
+      ${realWorldCards(stats.month,'month')}
+      ${stats.latest?`<details class="disclosure"><summary>See your last workout <span>${fmtDate(stats.lastDate)}</span></summary>
+        <div class="panel">${realWorldCards(stats.latest,'latest')}</div></details>`:''}
+      <div class="panel realworld-note">
+        <strong>How these work</strong>
+        <p class="small muted">“Weight moved” means training volume: each logged weight × completed reps, with both dumbbells counted for per-hand entries. This is not the mass of a single lift or the number of real cars you've hoisted.</p>
+        <p class="small muted">Illustrations use a 1,500 kg car and a 4,000 kg elephant. Actual vehicles and elephants vary. A football pitch is 105 metres long (FIFA's recommended length). Distance is calculated only from completed treadmill logs with a recorded speed.</p>
+        <p class="tiny muted" style="margin:0">Training history corrections update these numbers. <a href="https://football-technology.fifa.com/innovation/stadium-guidelines/technical-guidelines/stadiums-guidelines/pitch-dimensions-and-surrounding-areas" target="_blank" rel="noopener">FIFA pitch dimensions</a>.</p>
+      </div>
+      ${sectionTitle('Where you stand')}
+      ${compareMarkup()}
+      <button class="btn ghost block" data-nav="history">Your strength and body progress ${icon('arrow')}</button>`;
+  }
   function journeyRank(level){
     if(level>=15)return 'Veteran of the Routine';
     if(level>=10)return 'Well Established';
@@ -1940,7 +2084,7 @@
       state.planned[id]={...(state.planned[id]||{}),[isWeight?'weight':'reps']:isWeight&&val===''?'':n};
       save();render();toast('Workout target saved');return;
     }
-    if(el.matches('[data-weight]')){const val=el.value.trim();if(val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>1000)){toast('Please enter a valid weight');render();return;}state.weights[el.dataset.weight]=val===''?'':Number(val);save();return;}if(el.matches('#importFile')&&el.files?.length){try{const raw=await el.files[0].text(),obj=JSON.parse(raw);if(obj.app!=='REPS'||!Array.isArray(obj.sessions)||!obj.settings||!obj.weights){toast('Not a valid REPS backup');return;}if(!confirm('Importing replaces current progress on this device. A local recovery copy will be kept. Continue?'))return;if(!createSafetyCopy('Before importing a backup')){toast('Cannot create recovery copy; import cancelled');return;}const d=DEFAULT();state={settings:{...d.settings,...Object.fromEntries(Object.entries(obj.settings).filter(([key])=>key!=='comeback'))},weights:{...d.weights,...obj.weights},planned:obj.planned&&typeof obj.planned==='object'?obj.planned:{},milestones:obj.milestones&&typeof obj.milestones==='object'?obj.milestones:{},xpMigration:obj.xpMigration&&Number.isFinite(Number(obj.xpMigration.cutoff))&&Number.isFinite(Number(obj.xpMigration.xp))?{cutoff:Number(obj.xpMigration.cutoff),xp:Math.max(0,Number(obj.xpMigration.xp))}:null,planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},threeSetDefaultsApplied:obj.threeSetDefaultsApplied===true,checkins:obj.checkins&&typeof obj.checkins==='object'?obj.checkins:{},proteinDays:obj.proteinDays&&typeof obj.proteinDays==='object'?obj.proteinDays:{},
+    if(el.matches('[data-weight]')){const val=el.value.trim();if(val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>1000)){toast('Please enter a valid weight');render();return;}state.weights[el.dataset.weight]=val===''?'':Number(val);save();return;}if(el.matches('#importFile')&&el.files?.length){try{const raw=await el.files[0].text(),obj=JSON.parse(raw);if(obj.app!=='REPS'||!Array.isArray(obj.sessions)||!obj.settings||!obj.weights){toast('Not a valid REPS backup');return;}if(!confirm('Importing replaces current progress on this device. A local recovery copy will be kept. Continue?'))return;if(!createSafetyCopy('Before importing a backup')){toast('Cannot create recovery copy; import cancelled');return;}const d=DEFAULT();state={settings:{...d.settings,...Object.fromEntries(Object.entries(obj.settings).filter(([key])=>key!=='comeback'))},weights:{...d.weights,...obj.weights},planned:obj.planned&&typeof obj.planned==='object'?obj.planned:{},milestones:obj.milestones&&typeof obj.milestones==='object'?obj.milestones:{},comparisonProfile:obj.comparisonProfile&&typeof obj.comparisonProfile==='object'?{...d.comparisonProfile,...obj.comparisonProfile}:d.comparisonProfile,xpMigration:obj.xpMigration&&Number.isFinite(Number(obj.xpMigration.cutoff))&&Number.isFinite(Number(obj.xpMigration.xp))?{cutoff:Number(obj.xpMigration.cutoff),xp:Math.max(0,Number(obj.xpMigration.xp))}:null,planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},threeSetDefaultsApplied:obj.threeSetDefaultsApplied===true,checkins:obj.checkins&&typeof obj.checkins==='object'?obj.checkins:{},proteinDays:obj.proteinDays&&typeof obj.proteinDays==='object'?obj.proteinDays:{},
         exerciseNotes:obj.exerciseNotes&&typeof obj.exerciseNotes==='object'?obj.exerciseNotes:{},
         lastBackupAt:Number(obj.lastBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
   document.addEventListener('input',e=>{
