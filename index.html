@@ -136,6 +136,10 @@
     .realworld-card>strong small{font-size:12px;color:#c5dcc1}
     .realworld-card p{font-size:12px;line-height:1.55;color:#c7d6ca;margin:0}
     .realworld-note{margin-top:13px}
+    .realworld-warning{padding:13px 14px;border:1px solid #bb8b52;background:#392c20;border-radius:14px;margin:12px 0}
+    .realworld-warning strong{font-size:13px;color:#ffdfb1}
+    .realworld-warning p{margin:6px 0 10px}
+    .realworld-warning .btn{border-color:#bd935e}
     .realworld-note strong{font-size:14px}
     .comparison-profile{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:13px 0}
     .comparison-profile .field label{font-size:11px}
@@ -972,11 +976,13 @@
       .reduce((n,x)=>n+Math.max(0,Number(x.actual?.minutes??x.minutes)||0),0);
   }
   function realWorldTotals(sessions){
-    let kgReps=0,metres=0,walksWithSpeed=0,walksWithoutSpeed=0,workouts=0;
+    let kgReps=0,metres=0,walksWithSpeed=0,walksWithoutSpeed=0,workouts=0,highDumbbellSets=0;
     for(const session of sessions){
       if(!session?.finishedAt)continue;
       workouts++;
       kgReps+=totalVolume(session);
+      highDumbbellSets+=(session.steps||[]).filter(x=>x.type==='strength'&&EXERCISES[x.id]?.unit==='kg/hand')
+        .reduce((n,x)=>n+(x.sets||[]).filter(y=>y.completed&&Number(y.weight)>30).length,0);
       for(const x of session.steps||[]){
         if(x.type!=='tread'||!x.done)continue;
         const mins=Number(x.actual?.minutes??x.minutes),speed=Number(x.actual?.speed);
@@ -985,7 +991,7 @@
         }else walksWithoutSpeed++;
       }
     }
-    return {kgReps:Math.round(kgReps),metres:Math.round(metres),walksWithSpeed,walksWithoutSpeed,workouts,
+    return {kgReps:Math.round(kgReps),metres:Math.round(metres),walksWithSpeed,walksWithoutSpeed,workouts,highDumbbellSets,
       cars:kgReps/FUN_REF.carKg,elephants:kgReps/FUN_REF.elephantKg,pitches:metres/FUN_REF.pitchMetres};
   }
   function realWorldSummary(now=new Date()){
@@ -1001,9 +1007,10 @@
     const cars=volume/FUN_REF.carKg,elephants=volume/FUN_REF.elephantKg;
     const format=n=>(Math.round(n*10)/10).toLocaleString('en-GB',{maximumFractionDigits:1});
     return `<div class="realworld-cards">
-      <div class="realworld-card"><span class="realworld-icon" aria-hidden="true">🏋️</span>
-        <span class="stepindicator">${label.toUpperCase()} · LOAD × REPS</span>
-        <strong>${format(volume)} <small>kg-reps</small></strong><p>That's about ${format(cars)} illustrative family cars — or ${format(elephants)} illustrative elephants — added up across all your logged repetitions.</p></div>
+      <div class="realworld-card"><span class="realworld-icon" aria-hidden="true">🐘</span>
+        <span class="stepindicator">${label.toUpperCase()} · TOTAL LOAD MOVED</span>
+        <strong>${format(elephants)} <small>elephants</small></strong>
+        <p>Or about ${format(cars)} family cars. That's ${format(volume)} kg-reps of accumulated weight across your completed sets.</p></div>
       <div class="realworld-card"><span class="realworld-icon" aria-hidden="true">⚽</span>
         <span class="stepindicator">${label.toUpperCase()} · RECORDED DISTANCE</span>
         <strong>${stats.walksWithSpeed?format(stats.pitches):'—'} <small>football pitches</small></strong>
@@ -1054,6 +1061,7 @@
       <p class="small muted">Real comparisons and a bit of fun — with the maths behind them.</p></div>
       ${sectionTitle('Your gym, in the real world')}
       ${realWorldCards(stats.month,'month')}
+      ${stats.month.highDumbbellSets?`<div class="realworld-warning"><strong>Check your dumbbell logs</strong><p class="small muted">Some entries exceed 30 kg per hand. If a combined dumbbell weight was entered, these comparisons will be overstated until corrected.</p><button class="btn ghost smallbtn" data-nav="history">Review completed workouts</button></div>`:''}
       ${stats.latest?`<details class="disclosure"><summary>See your last workout <span>${fmtDate(stats.lastDate)}</span></summary>
         <div class="panel">${realWorldCards(stats.latest,'latest')}</div></details>`:''}
       <div class="panel realworld-note">
