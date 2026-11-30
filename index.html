@@ -67,6 +67,64 @@
     .review-grid span{font-size:10px;color:#c5d3c5}
     .backup-recovery{border-top:1px solid #485b47;padding-top:12px;margin-top:14px}
     .backup-recovery strong{font-size:13px;color:var(--accent)}
+    .journey-home-button{display:block;width:100%;border:1px solid #506c4c;background:#213525;border-radius:15px;padding:15px;text-align:left;color:#f5f7f4;cursor:pointer}
+    .journey-home-button:hover,.coach-journey-link:hover{border-color:var(--accent)}
+    .home-metrics .journey-home-button strong{display:block;font-size:23px;letter-spacing:-.5px;margin-top:4px}
+    .journey-home-button strong small{font-size:11px;letter-spacing:normal;color:var(--muted);font-weight:600}
+    .coach-journey-link{display:block;text-align:left;color:#f5f7f4;width:100%;cursor:pointer}
+    .coach-journey-link .coach-level{margin-top:8px}
+    .journey-hero{background:linear-gradient(140deg,#2c472e,#18291e);border:1px solid #6c975b;border-radius:21px;padding:22px 18px;margin:14px 0}
+    .journey-hero-top{display:flex;gap:17px;align-items:center}
+    .journey-level-ring{height:98px;width:98px;min-width:98px;border:5px solid var(--accent);background:#142218;border-radius:50%;display:grid;place-content:center;text-align:center;gap:1px}
+    .journey-level-ring span{font-size:10px;color:#bfe6af;letter-spacing:2px;font-weight:800}
+    .journey-level-ring strong{font-size:44px;color:var(--accent);letter-spacing:-2px;line-height:1.05}
+    .journey-headline{display:grid;gap:4px;min-width:0}
+    .journey-headline>strong{font-size:clamp(25px,8vw,37px);letter-spacing:-1.5px}
+    .journey-headline small{font-size:15px;color:var(--accent);letter-spacing:0}
+    .journey-headline .stepindicator{font-size:10px;line-height:1.4}
+    .journey-hero>.xpbar{margin:17px 0 13px}
+    .journey-hero-footer{display:flex;justify-content:space-between;gap:9px;color:#bed7c0;font-size:12px}
+    .journey-week h3{margin:0}
+    .journey-week-total{font-size:25px;color:var(--accent);white-space:nowrap}
+    .journey-quest{padding:13px 0;border-bottom:1px solid #344438}
+    .journey-quest .row{gap:10px;align-items:center}
+    .journey-quest .row>div{display:grid;gap:3px;min-width:0}
+    .journey-quest strong{font-size:13px}
+    .journey-quest-count{white-space:nowrap;color:#ced9cc;font-size:14px;font-weight:800}
+    .journey-quest-count.done{color:var(--accent)}
+    .journey-small-track{height:7px;border-radius:99px;background:#132119;overflow:hidden;margin-top:9px}
+    .journey-small-track>div{height:100%;background:var(--accent);border-radius:99px}
+    .journey-badge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .journey-badge{min-width:0;display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;padding:14px 11px;border:1px solid #39473e;background:#1a241e;border-radius:14px}
+    .journey-badge.unlocked{border-color:#6c8e57;background:#253728}
+    .journey-badge-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#334236;color:#9dad9c;font-size:19px}
+    .journey-badge.unlocked .journey-badge-mark{background:var(--accent);color:#19321c}
+    .journey-badge-copy strong{display:block;font-size:12px;line-height:1.3}
+    .journey-badge-copy p{line-height:1.45;margin:5px 0}
+    .journey-earned{color:var(--accent);font-weight:750}
+    .journey-empty{grid-column:1/-1}
+    .journey-next-badges{margin-top:11px}
+    .journey-next-badges h3{margin-bottom:13px}
+    .journey-all-badges{padding:13px}
+    .journey-weeks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+    .journey-week-col{display:grid;justify-items:center;gap:8px;text-align:center;font-size:13px}
+    .journey-week-col .tiny{font-size:10px}
+    .journey-week-bar{width:48px;max-width:100%;height:75px;border-radius:9px;background:#121e15;display:flex;align-items:end;overflow:hidden}
+    .journey-week-bar>div{width:100%;background:#a9e96b;border-radius:9px}
+    .journey-recent-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #38473c}
+    .journey-recent-row:first-child{padding-top:0}
+    .journey-recent-row>div{display:grid;gap:4px}
+    .journey-recent-row>div strong{font-size:13px}
+    .journey-recent-row .small{font-size:12px}
+    .journey-recent-xp{color:var(--accent);white-space:nowrap;font-size:13px}
+    .journey-rules{display:grid;gap:10px;margin:14px 0}
+    .journey-rules>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #34463a;padding:5px 0 11px}
+    .journey-rules strong{color:var(--accent);min-width:75px}
+    .journey-rules span{font-size:12px;text-align:right}
+    .journey-earned-summary{display:flex;align-items:center;justify-content:space-between;gap:9px;margin:10px 0;padding:12px;border-radius:11px;background:#223d28}
+    .journey-earned-summary strong{font-size:20px;color:var(--accent)}
+    .journey-earned-summary span{font-size:11px;color:#bdd4bc;text-align:right}
+    @media(max-width:380px){.journey-badge-grid{gap:7px}.journey-badge{grid-template-columns:1fr;padding:11px}.journey-hero{padding:18px 14px}.journey-level-ring{width:78px;height:78px;min-width:78px}.journey-level-ring strong{font-size:36px}}
     .coach-next{display:grid;gap:4px;background:#223929;border:1px solid #52744a;border-radius:11px;padding:12px;color:#d8efc9;font-size:13px;line-height:1.5;margin:12px 0}
     .coach-next strong{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#b9f268}
     .coach-evidence{font-size:11px!important;line-height:1.6!important;color:#afc0b1!important;overflow-wrap:anywhere}
@@ -404,7 +462,7 @@
   function fmtFullDate(v){return new Date(`${v}T12:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
   function toast(text){const el=$('#toast');el.textContent=text;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2800);}
   function icon(name){const p={home:'<path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/>',plan:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',history:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',coach:'<path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/>',settings:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',check:'<path d="m4 12 5 5L20 6"/>',arrow:'<path d="m5 12 14 0m-6-6 6 6-6 6"/>',back:'<path d="m19 12-14 0m6-6-6 6 6 6"/>',play:'<path d="m8 5 11 7-11 7z"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',download:'<path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/>'}[name]||p.plan;return `<svg class="ui-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;}
-  function navbar(){const arr=[['today','Today','home'],['plan','My plan','plan'],['coach','Coach','coach'],['history','History','history'],['settings','Settings','settings']];return `<nav class="nav" aria-label="Main navigation"><div class="nav-inner">${arr.map(([id,label,ic])=>`<button type="button" data-nav="${id}" class="${view===id?'active':''}" aria-current="${view===id?'page':'false'}">${icon(ic)}<span>${label}</span></button>`).join('')}</div></nav>`;}
+  function navbar(){const arr=[['today','Today','home'],['plan','My plan','plan'],['coach','Coach','coach'],['history','History','history'],['settings','Settings','settings']];return `<nav class="nav" aria-label="Main navigation"><div class="nav-inner">${arr.map(([id,label,ic])=>`<button type="button" data-nav="${id}" class="${view===id||(id==='coach'&&view==='journey')?'active':''}" aria-current="${view===id||(id==='coach'&&view==='journey')?'page':'false'}">${icon(ic)}<span>${label}</span></button>`).join('')}</div></nav>`;}
   function header(){return `<header><a class="brand" href="#today" aria-label="REPS home"><div class="brandmark">R</div><div class="brandname">REPS<span style="color:var(--accent)">.</span></div></a><div class="header-right">${state.active?'<span class="live-dot"></span><strong>SESSION IN PROGRESS</strong>':'YOUR TRAINING COMPANION'}</div></header>`;}
   function sectionTitle(title,meta=''){return `<div class="sectionhead"><h2>${title}</h2>${meta?`<span class="small muted">${meta}</span>`:''}</div>`;}
   function exerciseSets(id, variant){
@@ -690,7 +748,8 @@
       </div>
       ${x.best?`<p class="summary-best"><strong>Heaviest logged set:</strong> ${esc(x.best.step.title)} · ${fmtN(Number(x.best.set.weight))} ${esc(EXERCISES[x.best.step.id]?.unit||'kg')} × ${esc(x.best.set.reps)} reps</p>`:''}
       <p class="small muted">${x.improved.length?`Improved: ${x.improved.map(v=>esc(v.name)+' ('+v.detail+')').join(', ')}.`:'Good baseline logged. Keep training and comparisons will appear here.'}</p>
-      <button class="btn primary block" data-nav="coach">View your progress ${icon('arrow')}</button></div>`;
+      ${(() => {const earned=journeyLedger().find(e=>e.session.id===session.id);return earned?.xp?`<div class="journey-earned-summary"><strong>+${earned.xp} XP</strong><span>Earned towards your Training Journey</span></div>`:'';})()}
+      <div class="flexwrap"><button class="btn primary" data-nav="coach">See Coach ${icon('arrow')}</button><button class="btn ghost" data-nav="journey">Training Journey</button></div></div>`;
   }
   async function syncWakeLock(){
     const wanted=!!(state.settings.keepAwake&&state.active&&view==='today'&&document.visibilityState!=='hidden');
@@ -835,6 +894,101 @@
     return {xp,carried,earned,level,progress,next:JOURNEY_XP_PER_LEVEL-progress,records:improvements,
       week:journeyWeekData(),badges:journeyAchievements().filter(x=>x.unlocked).length};
   }
+
+  function journeyRank(level){
+    if(level>=15)return 'Veteran of the Routine';
+    if(level>=10)return 'Well Established';
+    if(level>=7)return 'Committed';
+    if(level>=4)return 'Finding Your Rhythm';
+    if(level>=2)return 'Building Momentum';
+    return 'Getting Started';
+  }
+  function journeyQuestRow(title,count,target,help){
+    const capped=Math.min(count,target),done=capped>=target;
+    return `<div class="journey-quest">
+      <div class="row"><div><strong>${esc(title)}</strong><span class="small muted">${esc(help)}</span></div>
+        <span class="journey-quest-count ${done?'done':''}">${done?'✓ ':''}${capped}/${target}</span></div>
+      <div class="journey-small-track" role="progressbar" aria-label="${esc(title)}" aria-valuenow="${capped}" aria-valuemin="0" aria-valuemax="${target}"><div style="width:${capped/target*100}%"></div></div>
+    </div>`;
+  }
+  function journeyBadgeMarkup(badge){
+    return `<div class="journey-badge ${badge.unlocked?'unlocked':''}">
+      <span class="journey-badge-mark" aria-hidden="true">${badge.unlocked?'★':'◇'}</span>
+      <div class="journey-badge-copy"><strong>${esc(badge.name)}</strong><p class="tiny muted">${esc(badge.text)}</p>
+        <span class="tiny ${badge.unlocked?'journey-earned':'muted'}">${badge.unlocked?'Unlocked':badge.progress+' / '+badge.target}</span></div>
+    </div>`;
+  }
+  function journeyView(){
+    const xp=trainingXP(),w=xp.week,all=journeyAchievements(),unlocked=all.filter(x=>x.unlocked),locked=all.filter(x=>!x.unlocked);
+    const upcoming=locked.slice().sort((a,b)=>((a.target-a.value)-(b.target-b.value))||(a.target-b.target)).slice(0,2);
+    const history=journeyLedger().filter(x=>x.credited).slice(-4).reverse();
+    const d=new Date(),monday=new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getDay()+6)%7);
+    const weeks=[3,2,1,0].map(offset=>{
+      const from=new Date(monday);from.setDate(from.getDate()-offset*7);
+      return {start:localDate(from),data:journeyWeekData(localDate(from))};
+    });
+    return `<div class="page-intro">
+      <button class="text-link" data-nav="coach">← Back to Coach</button>
+      <p class="eyebrow" style="margin-top:15px">Your training journey</p><h1>Keep showing up.</h1>
+      <p class="small muted">Your points celebrate logged training and consistency. Your actual health progress is measured in History.</p></div>
+    <section class="journey-hero">
+      <div class="journey-hero-top">
+        <div class="journey-level-ring"><span>LEVEL</span><strong>${xp.level}</strong></div>
+        <div class="journey-headline"><div class="stepindicator">${esc(journeyRank(xp.level))}</div>
+          <strong>${xp.xp.toLocaleString('en-GB')} <small>XP</small></strong><span class="small">${xp.next} XP to Level ${xp.level+1}</span></div>
+      </div>
+      <div class="xpbar" role="progressbar" aria-label="Level ${xp.level} progress" aria-valuenow="${xp.progress}" aria-valuemin="0" aria-valuemax="${JOURNEY_XP_PER_LEVEL}"><div style="width:${xp.progress/JOURNEY_XP_PER_LEVEL*100}%"></div></div>
+      <div class="journey-hero-footer"><span>+${w.xp} XP this week</span><span>${unlocked.length} of ${all.length} achievements</span></div>
+    </section>
+    ${sectionTitle('This week','Your regular 3-day routine')}
+    <section class="panel journey-week">
+      <div class="row"><div><h3>Three good sessions</h3><p class="small muted" style="margin:5px 0">Monday–Sunday · no streak to lose</p></div><strong class="journey-week-total">${w.sessions} / 3</strong></div>
+      ${journeyQuestRow('Train on three separate days',w.sessions,3,'Workout A / B · 3+ strength sets per session')}
+      ${journeyQuestRow('Finish two incline walks',w.cardio,2,'Cardio recorded as completed')}
+      ${journeyQuestRow('Rate effort in two workouts',w.effort,2,'One honest effort rating per workout')}
+      <p class="tiny muted" style="margin:12px 0">${w.complete?'Weekly training goal complete. Recovery days count too.':'Next training day: Workout '+nextWorkoutVariant()+'. Keep the plan manageable — no need to train extra to chase points.'}</p>
+      <button class="btn ghost block" data-nav="${state.active?'today':'plan'}">${state.active?'Resume your workout':'View your next workout'} ${icon('arrow')}</button>
+    </section>
+    ${sectionTitle('Achievements','Earned from actual sessions')}
+    <div class="journey-badge-grid">
+      ${unlocked.length?unlocked.slice(-4).map(journeyBadgeMarkup).join(''):'<div class="panel journey-empty">Complete your first gym session to earn your first achievement.</div>'}
+    </div>
+    ${upcoming.length?`<div class="panel journey-next-badges"><h3>Next to unlock</h3><div class="journey-badge-grid">${upcoming.map(journeyBadgeMarkup).join('')}</div></div>`:''}
+    <details class="disclosure"><summary>See all achievements <span>${unlocked.length} / ${all.length} unlocked</span></summary>
+      <div class="journey-badge-grid journey-all-badges">${all.map(journeyBadgeMarkup).join('')}</div></details>
+    ${sectionTitle('Last four weeks','Your training pattern')}
+    <section class="panel">
+      <div class="journey-weeks">${weeks.map(x=>`<div class="journey-week-col"><span class="tiny muted">${fmtDate(x.start)}</span>
+          <div class="journey-week-bar" role="progressbar" aria-label="Week of ${fmtDate(x.start)}: ${x.data.sessions} of 3 gym sessions" aria-valuenow="${x.data.sessions}" aria-valuemin="0" aria-valuemax="3"><div style="height:${x.data.sessions/3*100}%"></div></div>
+          <strong>${x.data.sessions}/3</strong></div>`).join('')}</div>
+      <p class="tiny muted" style="margin:12px 0 0">No streaks or missed-day penalties. Just a picture of how consistently you've been able to train.</p>
+    </section>
+    ${sectionTitle('Recent sessions','Logged workouts')}
+    <section class="panel journey-recent">
+      ${history.length?history.map(x=>{
+        const logged=(x.session.steps||[]).filter(y=>y.type==='strength').reduce((n,y)=>n+(y.sets||[]).filter(set=>set.completed).length,0);
+        return `<div class="journey-recent-row"><div><strong>Workout ${esc(x.session.variant)} · ${fmtDate(x.date)}</strong>
+          <span class="small muted">${logged} sets${journeyCardio(x.session)?' · incline walk':''}${journeyEffort(x.session)?' · effort rated':''}</span></div>
+          <strong class="journey-recent-xp">${x.legacy?'Saved':'+'+x.xp+' XP'}</strong></div>`;
+      }).join(''):'<p class="small muted">Your completed workouts will appear here as you log them.</p>'}
+      <p class="tiny muted" style="margin:10px 0 0">“Saved” means the workout was completed before this XP update. Its earlier XP was carried forward.</p>
+    </section>
+    <details class="disclosure"><summary>How XP is earned <span>No extra-set farming</span></summary>
+      <div class="panel">
+        <p class="small muted">From this update, a qualifying training day earns points as follows. To count, a session needs at least three completed strength sets.</p>
+        <div class="journey-rules">
+          <div><strong>+80 XP</strong><span>Completed training day</span></div>
+          <div><strong>+20 XP</strong><span>Finish the incline walk</span></div>
+          <div><strong>+10 XP</strong><span>Rate how an exercise felt</span></div>
+          <div><strong>+20 XP</strong><span>Actual progress on a lift or plank</span></div>
+          <div><strong>+50 XP</strong><span>Third training day in one week</span></div>
+        </div>
+        <p class="tiny muted">At most one session per day and three days per week earn XP. Extra sets, changing your targets, weighing yourself and rest days never add XP.</p>
+        ${xp.carried?`<p class="tiny muted">Previously earned XP preserved from REPS v17: ${xp.carried.toLocaleString('en-GB')} XP. Your existing workout history is unchanged.</p>`:''}
+      </div></details>
+    <button class="btn ghost block" data-nav="history">See real strength and body progress ${icon('arrow')}</button>
+    <p class="footertext">Levels and achievements are motivation only — they are not medical, weight-loss or fitness scores.</p>`;
+  }
   function exerciseTrend(id){
     if(timedExercise(id)){
       const timed=strengthHistory(id).slice(-2);
@@ -876,10 +1030,13 @@
   function coachView(){
     const xp=trainingXP(),r=readiness(),check=state.checkins?.[localDate()],ids=[...new Set([...PLANS.A,...PLANS.B])];
     return `<p class="eyebrow">Training progress</p><h1>REPS Coach.</h1>
-      <p class="small muted">Progression recommendations use your completed sets, recorded weights, reps, effort and recovery check-in. Nothing is random or changed automatically. XP rewards consistency, not measured muscle growth.</p>
-      <div class="coach-summary"><div class="coach-level"><div><span>TRAINING LEVEL</span><br><strong>LVL ${xp.level}</strong></div><div style="text-align:right"><strong style="font-size:22px">${xp.xp} XP</strong><br><span>${xp.next} XP to next level</span></div></div>
-      <div class="xpbar" role="progressbar" aria-label="Level progress" aria-valuenow="${xp.progress}" aria-valuemin="0" aria-valuemax="250"><div style="width:${xp.progress/250*100}%"></div></div>
-      <div class="row small"><span>${state.sessions.length} workouts logged</span><span>${xp.records} PB milestones</span></div></div>
+      <p class="small muted">Progression recommendations use your completed sets, recorded weights, reps, effort and recovery check-in. Nothing is random or changed automatically. Training Journey tracks consistency; its levels do not measure muscle growth.</p>
+      <button class="coach-summary coach-journey-link" data-nav="journey" type="button" aria-label="Open your Training Journey">
+        <div class="row"><span class="stepindicator">TRAINING JOURNEY</span><span class="small" style="color:var(--accent)">View achievements ›</span></div>
+        <div class="coach-level"><div><strong>LVL ${xp.level}</strong><span style="display:block">Keep building the habit</span></div>
+          <div style="text-align:right"><strong style="font-size:22px">${xp.xp} XP</strong><span style="display:block">${xp.next} XP to next level</span></div></div>
+        <div class="xpbar" role="progressbar" aria-label="Level progress" aria-valuenow="${xp.progress}" aria-valuemin="0" aria-valuemax="250"><div style="width:${xp.progress/250*100}%"></div></div>
+        <div class="row small"><span>${xp.week.sessions}/3 training days this week</span><span>${xp.badges} achievements unlocked</span></div></button>
       <div class="panel"><h3>How do you feel today?</h3><p class="small muted">Optional check-in. This does not change your workout automatically.</p>
         <div class="checkin-grid">
           ${[['energy','Energy'],['soreness','Soreness'],['sleep','Sleep']].map(([id,label])=>`<div class="field"><label for="check-${id}">${label}</label><select id="check-${id}"><option value="">Choose</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${check?.[id]===n?'selected':''}>${n}/5</option>`).join('')}</select></div>`).join('')}
@@ -937,7 +1094,7 @@
       </section>
       <div class="home-metrics">
         <div><span class="small muted">This week</span><strong>${count} <small>/ 3 workouts</small></strong></div>
-        <div><span class="small muted">Training level</span><strong>${xp.level} <small>· ${xp.xp} XP</small></strong></div>
+        <button type="button" class="journey-home-button" data-nav="journey"><span class="small muted">Training journey ↗</span><strong>Level ${xp.level} <small>· ${xp.next} XP to next</small></strong></button>
       </div>
       ${quickMeasurementMarkup()}
       ${proteinMarkup()}
@@ -1435,7 +1592,7 @@
     <div class="panel"><h3>About your plan</h3><p class="small muted mb0">Monday, Wednesday and Friday are suggested gym days. Workout A/B follows your last completed session even if you train on a different day. The app remembers where you were if you leave mid-session. Your treadmill is not controlled by this app; timers are guidance only.</p></div>`;}
   function settingSwitch(label,desc,key,v){return `<div class="setting-row row"><div><strong class="small">${label}</strong><p class="tiny muted" style="margin:4px 16px 0 0">${desc}</p></div><input type="checkbox" class="toggle" role="switch" aria-label="${label}" data-setting="${key}" ${v?'checked':''}></div>`;}
   function settingNumber(label,key,value,unit,min,max,step){return `<div class="setting-row row"><div><strong class="small">${label}</strong><div class="tiny muted">${unit}</div></div><div class="field"><input type="number" aria-label="${label}" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}" inputmode="decimal"></div></div>`;}
-  function render(){const main=$('#app');main.innerHTML=header()+(view==='today'?todayView():view==='plan'?planView():view==='coach'?coachView():view==='history'?historyView():settingsView())+navbar();tick();syncWakeLock();}
+  function render(){const main=$('#app');main.innerHTML=header()+(view==='today'?todayView():view==='plan'?planView():view==='coach'?coachView():view==='journey'?journeyView():view==='history'?historyView():settingsView())+navbar();tick();syncWakeLock();}
   function startWorkout(variant){
     if(!state.active){if(!PLANS[variant])return;state.active=newSession(variant);save();}
     view='today';render();scrollTop();
@@ -1793,10 +1950,12 @@
       return;
     }
     const step=stepData();if(state.active&&step?.type==='strength'){if(e.target.id==='weight'){step.draftWeight=e.target.value;save();}if(e.target.id==='reps'){step.draftReps=e.target.value;save();}}});
-  window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(['today','plan','coach','history','settings'].includes(v)){view=v;render();}});
+  window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(['today','plan','coach','journey','history','settings'].includes(v)){view=v;render();}});
   document.addEventListener('visibilitychange',()=>syncWakeLock());
-  if(['today','plan','coach','history','settings'].includes(location.hash.slice(1)))view=location.hash.slice(1);
-  if(upgradeThreeSetDefaults()||ensureXpMigration())save();
+  if(['today','plan','coach','journey','history','settings'].includes(location.hash.slice(1)))view=location.hash.slice(1);
+  const planUpgradeNeeded=upgradeThreeSetDefaults();
+  const xpUpgradeNeeded=ensureXpMigration();
+  if(planUpgradeNeeded||xpUpgradeNeeded)save();
   render();timerTick=setInterval(tick,300);
   if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
   </script>
