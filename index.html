@@ -486,10 +486,19 @@
     }catch{return false;}
   }
   function downloadBackupData(data,filename){
-    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+    const text=JSON.stringify(data,null,2);
+    if(window.RepsAndroid&&typeof window.RepsAndroid.saveBackup==='function'){
+      try{
+        if(window.RepsAndroid.saveBackup(text,filename))return true;
+      }catch{}
+      toast('Could not save the Android backup. Try again.');
+      return false;
+    }
+    const blob=new Blob([text],{type:'application/json'});
     const url=URL.createObjectURL(blob),link=document.createElement('a');
     link.href=url;link.download=filename;link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
+    return true;
   }
   const $=s=>document.querySelector(s);
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1865,6 +1874,7 @@
     <details class="disclosure"><summary>Default starting weights</summary><div class="panel"><p class="small muted">Your last logged weight is suggested first. These are editable starting values, <strong>not targets you must reach</strong>. Dumbbell values are per hand; planks are timed.</p>${Object.entries(EXERCISES).filter(([id])=>!timedExercise(id)&&(PLANS.A.includes(id)||PLANS.B.includes(id)||id==='db_chest_press'||strengthHistory(id).length)).map(([id,x])=>`<div class="weightrow"><div class="small"><strong>${esc(x.name)}</strong><div class="tiny muted">${x.unit}</div></div><input aria-label="Starting weight for ${esc(x.name)}" data-weight="${id}" type="number" min="0" max="1000" step="0.5" inputmode="decimal" placeholder="—" value="${esc(state.weights[id])}" /></div>`).join('')}</div></details>
     ${sectionTitle('Back up your progress')}<div class="panel">
       <p class="small muted">Your data lives on this device — it is not automatically backed up to the cloud. Download or share a backup after roughly three workouts or every seven days.</p>
+    ${window.RepsAndroid?'<p class="small muted">Android app: backups save in <strong>Downloads/REPS</strong>. This app has separate storage from Chrome. To bring your old workouts across, export from browser REPS, then use Import backup here.</p>':''}
       <p class="tiny muted">Last download/share started: ${state.lastBackupAt?new Date(state.lastBackupAt).toLocaleString('en-GB'):'Not yet recorded'}</p>
       <div class="flexwrap"><button class="btn primary" data-action="export">${icon('download')} Download backup</button>
         <button class="btn ghost" data-action="share-backup">Share / save to Drive</button>
@@ -2209,7 +2219,7 @@
     if(action==='export'||action==='share-backup'){
       const data=JSON.stringify({app:'REPS',version:2,exportedAt:new Date().toISOString(),...state},null,2);
       const filename=`reps-backup-${localDate()}.json`;
-      if(action==='share-backup'&&navigator.share&&typeof File!=='undefined'){
+      if(action==='share-backup'&&!window.RepsAndroid&&navigator.share&&typeof File!=='undefined'){
         const file=new File([data],filename,{type:'application/json'});
         if(!navigator.canShare||navigator.canShare({files:[file]})){
           navigator.share({files:[file],title:'REPS workout backup'}).then(()=>{
@@ -2218,9 +2228,9 @@
           return;
         }
       }
-      downloadBackupData(JSON.parse(data),filename);
+      if(!downloadBackupData(JSON.parse(data),filename))return;
       state.lastBackupAt=Date.now();save();render();
-      toast(action==='share-backup'?'Downloaded backup — you can upload it to Drive':'Backup downloaded');return;
+      toast(window.RepsAndroid?'Backup saved to Downloads/REPS':action==='share-backup'?'Downloaded backup — you can upload it to Drive':'Backup downloaded');return;
     }
   }
   document.addEventListener('click',e=>{const n=e.target.closest('[data-nav]');if(n){e.preventDefault();if(view==='today'&&state.active&&n.dataset.nav!=='today'){for(const kind of ['rest','timer','exerciseBreak']){const t=state.active[kind];if(t&&!t.paused){t.left=remaining(t);t.paused=true;}}save();}view=n.dataset.nav;if(view!=='history')justFinishedId=null;render();scrollTop();return;}const p=e.target.closest('[data-plan]');if(p){planTab=p.dataset.plan;render();return;}const h=e.target.closest('[data-history]');if(h){expandedHistory=expandedHistory===h.dataset.history?null:h.dataset.history;editingHistory=null;render();return;}const a=e.target.closest('[data-action]');if(a){handleAction(a.dataset.action,a);return;}});
