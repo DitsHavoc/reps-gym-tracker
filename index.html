@@ -485,6 +485,19 @@
       return !!safetyCopyInfo();
     }catch{return false;}
   }
+  function describeBackupImport(obj,filename){
+    const sessions=obj.sessions||[];
+    const cleanName=String(filename||'Selected file').slice(0,120);
+    const when=Date.parse(obj.exportedAt||'');
+    const exported=Number.isFinite(when)?new Date(when).toLocaleString('en-GB'):'Not recorded';
+    const lastDate=sessions.map(x=>x?.date).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort().at(-1)||'None';
+    const imported=sessions.length,current=state.sessions.length;
+    const warning=imported<current?'WARNING: This file contains fewer workouts than this device. You may have selected an older backup.\n\n':'';
+    return 'REPS backup preview\n\nFile: '+cleanName+'\nExported: '+exported+
+      '\nWorkouts in file: '+imported+'\nLatest session: '+lastDate+
+      '\nWorkouts on this device: '+current+'\n\n'+warning+
+      'Import will REPLACE all workouts and measurements on this device. A local recovery copy will be kept.\n\nImport this backup?';
+  }
   function downloadBackupData(data,filename){
     const text=JSON.stringify(data,null,2);
     if(window.RepsAndroid&&typeof window.RepsAndroid.saveBackup==='function'){
@@ -1874,6 +1887,7 @@
     <details class="disclosure"><summary>Default starting weights</summary><div class="panel"><p class="small muted">Your last logged weight is suggested first. These are editable starting values, <strong>not targets you must reach</strong>. Dumbbell values are per hand; planks are timed.</p>${Object.entries(EXERCISES).filter(([id])=>!timedExercise(id)&&(PLANS.A.includes(id)||PLANS.B.includes(id)||id==='db_chest_press'||strengthHistory(id).length)).map(([id,x])=>`<div class="weightrow"><div class="small"><strong>${esc(x.name)}</strong><div class="tiny muted">${x.unit}</div></div><input aria-label="Starting weight for ${esc(x.name)}" data-weight="${id}" type="number" min="0" max="1000" step="0.5" inputmode="decimal" placeholder="—" value="${esc(state.weights[id])}" /></div>`).join('')}</div></details>
     ${sectionTitle('Back up your progress')}<div class="panel">
       <p class="small muted">Your data lives on this device — it is not automatically backed up to the cloud. Download or share a backup after roughly three workouts or every seven days.</p>
+      <p class="tiny muted">Import tip: choose the newest backup from your original browser, not the old November test copy. REPS will show its export date and workout count before you confirm.</p>
     ${window.RepsAndroid?'<p class="small muted">Android app: backups save in <strong>Downloads/REPS</strong>. This app has separate storage from Chrome. To bring your old workouts across, export from browser REPS, then use Import backup here.</p>':''}
       <p class="tiny muted">Last download/share started: ${state.lastBackupAt?new Date(state.lastBackupAt).toLocaleString('en-GB'):'Not yet recorded'}</p>
       <div class="flexwrap"><button class="btn primary" data-action="export">${icon('download')} Download backup</button>
@@ -2256,7 +2270,7 @@
       state.planned[id]={...(state.planned[id]||{}),[isWeight?'weight':'reps']:isWeight&&val===''?'':n};
       save();render();toast('Workout target saved');return;
     }
-    if(el.matches('[data-weight]')){const val=el.value.trim();if(val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>1000)){toast('Please enter a valid weight');render();return;}state.weights[el.dataset.weight]=val===''?'':Number(val);save();return;}if(el.matches('#importFile')&&el.files?.length){try{const raw=await el.files[0].text(),obj=JSON.parse(raw);if(obj.app!=='REPS'||!Array.isArray(obj.sessions)||!obj.settings||!obj.weights){toast('Not a valid REPS backup');return;}if(!confirm('Importing replaces current progress on this device. A local recovery copy will be kept. Continue?'))return;if(!createSafetyCopy('Before importing a backup')){toast('Cannot create recovery copy; import cancelled');return;}const d=DEFAULT();state={settings:{...d.settings,...Object.fromEntries(Object.entries(obj.settings).filter(([key])=>key!=='comeback'))},weights:{...d.weights,...obj.weights},planned:obj.planned&&typeof obj.planned==='object'?obj.planned:{},milestones:obj.milestones&&typeof obj.milestones==='object'?obj.milestones:{},comparisonProfile:obj.comparisonProfile&&typeof obj.comparisonProfile==='object'?{...d.comparisonProfile,...obj.comparisonProfile}:d.comparisonProfile,xpMigration:obj.xpMigration&&Number.isFinite(Number(obj.xpMigration.cutoff))&&Number.isFinite(Number(obj.xpMigration.xp))?{cutoff:Number(obj.xpMigration.cutoff),xp:Math.max(0,Number(obj.xpMigration.xp))}:null,planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},threeSetDefaultsApplied:obj.threeSetDefaultsApplied===true,checkins:obj.checkins&&typeof obj.checkins==='object'?obj.checkins:{},proteinDays:obj.proteinDays&&typeof obj.proteinDays==='object'?obj.proteinDays:{},
+    if(el.matches('[data-weight]')){const val=el.value.trim();if(val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>1000)){toast('Please enter a valid weight');render();return;}state.weights[el.dataset.weight]=val===''?'':Number(val);save();return;}if(el.matches('#importFile')&&el.files?.length){try{const raw=await el.files[0].text(),obj=JSON.parse(raw);if(obj.app!=='REPS'||!Array.isArray(obj.sessions)||!obj.settings||!obj.weights){toast('Not a valid REPS backup');return;}if(!confirm(describeBackupImport(obj,el.files[0].name)))return;if(!createSafetyCopy('Before importing a backup')){toast('Cannot create recovery copy; import cancelled');return;}const d=DEFAULT();state={settings:{...d.settings,...Object.fromEntries(Object.entries(obj.settings).filter(([key])=>key!=='comeback'))},weights:{...d.weights,...obj.weights},planned:obj.planned&&typeof obj.planned==='object'?obj.planned:{},milestones:obj.milestones&&typeof obj.milestones==='object'?obj.milestones:{},comparisonProfile:obj.comparisonProfile&&typeof obj.comparisonProfile==='object'?{...d.comparisonProfile,...obj.comparisonProfile}:d.comparisonProfile,xpMigration:obj.xpMigration&&Number.isFinite(Number(obj.xpMigration.cutoff))&&Number.isFinite(Number(obj.xpMigration.xp))?{cutoff:Number(obj.xpMigration.cutoff),xp:Math.max(0,Number(obj.xpMigration.xp))}:null,planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},threeSetDefaultsApplied:obj.threeSetDefaultsApplied===true,checkins:obj.checkins&&typeof obj.checkins==='object'?obj.checkins:{},proteinDays:obj.proteinDays&&typeof obj.proteinDays==='object'?obj.proteinDays:{},
         exerciseNotes:obj.exerciseNotes&&typeof obj.exerciseNotes==='object'?obj.exerciseNotes:{},
         lastBackupAt:Number(obj.lastBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,weighInRemindAfter:Number(obj.weighInRemindAfter)||0,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
   document.addEventListener('input',e=>{
