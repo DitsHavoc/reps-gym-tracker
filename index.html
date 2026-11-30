@@ -1022,17 +1022,35 @@
       .reduce((n,x)=>n+Math.max(0,Number(x.actual?.minutes??x.minutes)||0),0);
   }
   // A treadmill's incline is a gradient, not an angle. Belt distance is along the slope.
+  function loggedTreadmillSpeed(actual){
+    if(!actual)return '';
+    const mph=actual.speedMph,kmh=actual.speed;
+    if(mph!==undefined&&mph!==null&&String(mph).trim()!==''&&Number(mph)>0)return ' @ '+fmtN(Number(mph))+' mph';
+    if(kmh!==undefined&&kmh!==null&&String(kmh).trim()!==''&&Number(kmh)>0)return ' @ '+fmtN(Number(kmh))+' km/h (older log)';
+    return '';
+  }
+  function treadmillSpeedInput(actual){
+    if(actual?.speedMph!==undefined&&actual?.speedMph!==null&&String(actual.speedMph).trim()!=='')return fmtN(Number(actual.speedMph));
+    if(actual?.speed!==undefined&&actual?.speed!==null&&String(actual.speed).trim()!=='')return fmtN(Number(actual.speed)/1.609344);
+    return '';
+  }
   function treadmillMotion(step){
     if(step?.type!=='tread'||!step.done)return null;
     const minutes=Number(step.actual?.minutes??step.minutes);
-    const speed=Number(step.actual?.speed);
-    if(!Number.isFinite(minutes)||minutes<=0||minutes>120||!Number.isFinite(speed)||speed<0.5||speed>25)return null;
-    const metres=speed*1000*minutes/60;
+    const mphRaw=step.actual?.speedMph,legacyKmh=step.actual?.speed;
+    const hasMph=mphRaw!==null&&mphRaw!==undefined&&String(mphRaw).trim()!=='';
+    const hasLegacy=legacyKmh!==null&&legacyKmh!==undefined&&String(legacyKmh).trim()!=='';
+    if(!hasMph&&!hasLegacy)return null;
+    const inputSpeed=Number(hasMph?mphRaw:legacyKmh);
+    const speedKmh=hasMph?inputSpeed*1.609344:inputSpeed;
+    if(!Number.isFinite(minutes)||minutes<=0||minutes>120||!Number.isFinite(inputSpeed)
+      ||inputSpeed<(hasMph?0.3:0.5)||inputSpeed>(hasMph?15:25))return null;
+    const metres=speedKmh*1000*minutes/60;
     const rawIncline=step.actual?.incline;
     const incline=rawIncline===undefined||rawIncline===null||String(rawIncline).trim()===''?null:Number(rawIncline);
     const grade=incline!==null&&Number.isFinite(incline)&&incline>=0&&incline<=15?incline/100:null;
     const metresUp=grade===null?null:metres*grade/Math.sqrt(1+grade*grade);
-    return {metres,metresUp,minutes,speed,incline:grade===null?null:incline};
+    return {metres,metresUp,minutes,speedKmh,speedMph:hasMph?inputSpeed:null,incline:grade===null?null:incline};
   }
   function realWorldTotals(sessions){
     let kgReps=0,metres=0,metresUp=0,walksWithSpeed=0,walksWithoutSpeed=0,walksWithElevation=0,walksWithoutElevation=0,workouts=0,highDumbbellSets=0;
@@ -1134,7 +1152,7 @@
         <strong>How these work</strong>
         <p class="small muted">“Weight moved” means training volume: each logged weight × completed reps, with both dumbbells counted for per-hand entries. This is not the mass of a single lift or the number of real cars you've hoisted.</p>
         <p class="small muted">Illustrations use a 1,500 kg car and a 4,000 kg elephant. Actual vehicles and elephants vary. A football pitch is 105 metres long (FIFA's recommended length). Distance is calculated only from completed treadmill logs with a recorded speed.</p>
-        <p class="small muted">Estimated uphill climb uses logged speed, time and incline. A treadmill incline is a gradient, so REPS converts belt distance into vertical rise. The comparison uses 3 metres per building storey and is not measured outdoor altitude. At 2.5 km/h, 15% incline for 15 minutes, that is approximately 93 metres or 31 storeys.</p>
+        <p class="small muted">Estimated uphill climb uses logged speed, time and incline. A treadmill incline is a gradient, so REPS converts belt distance into vertical rise. The comparison uses 3 metres per building storey and is not measured outdoor altitude. At 2.5 mph, 15% incline for 15 minutes, that is approximately 149 metres or 50 storeys. Older km/h walks retain their original units.</p>
         <p class="tiny muted" style="margin:0">Training history corrections update these numbers. <a href="https://football-technology.fifa.com/innovation/stadium-guidelines/technical-guidelines/stadiums-guidelines/pitch-dimensions-and-surrounding-areas" target="_blank" rel="noopener">FIFA pitch dimensions</a>.</p>
       </div>
       ${sectionTitle('Where you stand')}
@@ -1682,13 +1700,13 @@
           `<button class="btn primary block tread-button" data-action="start-tread">${icon('play')} <span>Start timer</span></button>`:
           `<div class="tread-secondary-actions"><button class="btn ghost tread-button" data-action="toggle-tread">${t.paused?'Resume timer':'Pause timer'}</button><button class="btn ghost tread-button" data-action="restart-tread">Restart</button></div>`}
         </div>
-        <p class="tread-hint">Use a comfortable pace. REPS times your walk; it doesn't control the treadmill.</p>
+        <p class="tread-hint">Enter the mph shown on your treadmill. REPS times your walk; it doesn't control the machine.</p>
       </div>
       ${walk?`<div class="panel tread-log">
         <h3>Log your actual walk</h3><div class="checkin-grid">
           <div class="field"><label for="walk-minutes">Minutes</label><input id="walk-minutes" type="number" min="1" max="120" step="1" inputmode="numeric" value="${esc(step.actual?.minutes??step.minutes)}"></div>
           <div class="field"><label for="walk-incline">Incline %</label><input id="walk-incline" type="number" min="0" max="15" step="0.5" inputmode="decimal" value="${esc(step.actual?.incline??step.incline)}"></div>
-          <div class="field"><label for="walk-speed">Speed km/h</label><input id="walk-speed" type="number" min="0.5" max="25" step="0.1" inputmode="decimal" placeholder="Optional" value="${esc(step.actual?.speed??'')}"></div>
+          <div class="field"><label for="walk-speed">Speed (mph)</label><input id="walk-speed" type="number" min="0.3" max="15" step="0.1" inputmode="decimal" placeholder="e.g. 2.5" value="${esc(treadmillSpeedInput(step.actual))}"></div>
         </div><p class="small muted" style="margin:0">How did the walk feel? (Optional)</p>
         <div class="effort-buttons">${[['easy','Easy'],['good','Good'],['hard','Hard']].map(([key,label])=>`<button data-action="walk-effort" data-effort="${key}" class="${step.walkEffort===key?'chosen':''}">${label}</button>`).join('')}</div>
       </div>`:''}
@@ -1867,7 +1885,7 @@
       <div class="small muted" style="margin-top:7px">${fmtDate(s.date)} · ${Math.max(1,Math.round(((s.finishedAt||s.startedAt)-s.startedAt)/60000))} min · ${fmtN(totalVolume(s))} kg total volume${climb.walksWithElevation&&climb.metresUp>0?' · ↑'+fmtN(climb.metresUp)+' m estimated climb':''}</div>
     </button>${expanded?`<div class="history-details"><p class="tiny muted">Use Edit beside a set to correct a logging mistake. Your other sets and sessions are untouched.</p>
     <div class="history-table-wrap"><table><thead><tr><th>Exercise</th><th>Weight</th><th>Reps / hold</th></tr></thead><tbody>
-    ${(s.steps||[]).map((x,si)=>x.type==='strength'?(x.sets||[]).map((set,i)=>set.completed?historyEditRow(s,x,si,set,i):'').join(''):`<tr><td>${esc(x.title)}</td><td colspan="2">${x.done?(x.actual?.minutes??x.minutes)+' min'+(x.id==='cardio'?', '+(x.actual?.incline??x.incline)+'% incline'+(x.actual?.speed?' @ '+x.actual.speed+' km/h':''):''):'Not completed'}</td></tr>`).join('')}
+    ${(s.steps||[]).map((x,si)=>x.type==='strength'?(x.sets||[]).map((set,i)=>set.completed?historyEditRow(s,x,si,set,i):'').join(''):`<tr><td>${esc(x.title)}</td><td colspan="2">${x.done?(x.actual?.minutes??x.minutes)+' min'+(x.id==='cardio'?', '+(x.actual?.incline??x.incline)+'% incline'+loggedTreadmillSpeed(x.actual):''):'Not completed'}</td></tr>`).join('')}
     </tbody></table></div>
     <button class="btn danger smallbtn" style="margin-top:12px" data-action="delete-history" data-id="${esc(s.id)}">Delete this workout</button></div>`:''}`;
   }
@@ -2188,17 +2206,17 @@
       const effort=el.dataset.effort;
       if(!['easy','good','hard'].includes(effort))return;
       const minutes=$('#walk-minutes')?.value,incline=$('#walk-incline')?.value,speed=$('#walk-speed')?.value;
-      if(minutes!==undefined&&incline!==undefined)step.actual={minutes,incline,speed};
+      if(minutes!==undefined&&incline!==undefined)step.actual={minutes,incline,speedMph:speed};
       step.walkEffort=effort;save();render();return;
     }
     if(action==='done-tread'&&s&&step?.type==='tread'){
       if(step.id==='cardio'){
         const minuteText=$('#walk-minutes')?.value.trim(),inclineText=$('#walk-incline')?.value.trim(),speedText=$('#walk-speed')?.value.trim();
-        const minutes=Number(minuteText),incline=Number(inclineText),speed=speedText===''?null:Number(speedText);
+        const minutes=Number(minuteText),incline=Number(inclineText),speedMph=speedText===''?null:Number(speedText);
         if(!minuteText||!Number.isInteger(minutes)||minutes<1||minutes>120){toast('Enter 1–120 walking minutes');return;}
         if(!inclineText||!Number.isFinite(incline)||incline<0||incline>15){toast('Enter a valid incline from 0–15%');return;}
-        if(speed!==null&&(!Number.isFinite(speed)||speed<0.5||speed>25)){toast('Check the treadmill speed');return;}
-        step.actual={minutes,incline,speed,effort:step.walkEffort||null};
+        if(speedMph!==null&&(!Number.isFinite(speedMph)||speedMph<0.3||speedMph>15)){toast('Enter treadmill speed in mph (0.3–15)');return;}
+        step.actual={minutes,incline,speedMph,effort:step.walkEffort||null};
       }
       step.done=true;s.timer=null;save();return getStepAfter();
     }
