@@ -448,6 +448,18 @@
     .rest-next-set .set-chips{margin-bottom:0}
     @media(min-width:430px){.rest-actions{grid-template-columns:1fr 1fr}.rest-actions [data-action="skip-rest"]{grid-column:1/-1}}
     @media(max-width:380px){.active-header .header-right{font-size:9px}.lift-card h1{font-size:24px}}
+
+    .week-schedule-panel{padding:14px;margin:11px 0 13px}
+    .week-schedule-panel h3{font-size:16px}
+    .week-schedule-panel>.small{line-height:1.45;font-size:12px}
+    .week-day-selector{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:12px 0 9px}
+    .week-day-selector button{border:1px solid #4b6651;background:#1c2b21;color:#c9d6cd;border-radius:9px;min-height:45px;padding:9px 0;font-size:11px;font-weight:750}
+    .week-day-selector button.chosen{background:var(--accent);border-color:var(--accent);color:#18221b}
+    .week-day-selector button:focus-visible{outline:2px solid #e4ffc1;outline-offset:2px}
+    .week-actions{margin:8px 0;gap:8px}
+    .week-actions .btn{font-size:12px}
+    .week-recovery-tip,.training-recovery-tip{border-left:3px solid #ddb374;background:#302d21;border-radius:0 8px 8px 0;padding:10px 11px;margin:10px 0;color:#e4d8bf;font-size:12px;line-height:1.5}
+    .training-recovery-tip{margin:10px 0}
   </style>
 </head>
 <body>
@@ -1513,9 +1525,40 @@
       <p class="tiny muted" style="margin:12px 0 0">The suggested programme uses 3 sets for lifts and 2 timed plank holds. You can change either here or during training.</p>
     </div>`;
   }
+  function weekTrainingDates(now=new Date()){
+    const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7);
+    return gymDaysForWeek(now).map(day=>new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+((day+6)%7))).sort((a,b)=>a-b);
+  }
+  function hasConsecutiveTrainingDays(now=new Date()){
+    const days=weekTrainingDates(now);
+    return days.some((d,i)=>i>0&&daysBetween(d,days[i-1])===1);
+  }
+  function missedWednesdayMakeup(now=new Date()){
+    if(![3,4].includes(now.getDay()))return false;
+    const days=gymDaysForWeek(now);
+    if(!days.includes(3)||days.includes(4)||!days.includes(5))return false;
+    const wed=new Date(now.getFullYear(),now.getMonth(),now.getDate()+(3-now.getDay()));
+    return !state.sessions.some(s=>s.finishedAt&&s.date===localDate(wed));
+  }
+  function weekScheduleMarkup(now=new Date()){
+    const days=gymDaysForWeek(now),isCustom=!!state.weekScheduleOverrides?.[mondayStamp(now)];
+    return `<section class="panel week-schedule-panel" aria-label="This week's training days">
+      <h3>This week's gym days</h3>
+      <p class="small muted" style="margin:3px 0">Move sessions around this week without changing the usual Monday / Wednesday / Friday routine.</p>
+      <div class="week-day-selector" role="group" aria-label="Choose gym days">
+        ${[1,2,3,4,5,6,0].map(day=>`<button type="button" data-action="toggle-gym-day" data-day="${day}" class="${days.includes(day)?'chosen':''}" aria-pressed="${days.includes(day)}" aria-label="${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][day]} ${days.includes(day)?'selected':'not selected'}">${WEEKDAY_LABELS[day]}</button>`).join('')}
+      </div>
+      <div class="flexwrap week-actions">
+        ${missedWednesdayMakeup(now)?'<button class="btn primary smallbtn" data-action="makeup-thursday">Move Wednesday to Thursday</button>':''}
+        ${isCustom?'<button class="btn ghost smallbtn" data-action="reset-week-days">Reset to Mon / Wed / Fri</button>':''}
+      </div>
+      ${hasConsecutiveTrainingDays(now)?'<p class="small week-recovery-tip"><strong>Back-to-back days:</strong> Both workouts count. A and B overlap on some muscles, so consider a lighter second day if sore or tired. No automatic weight increases.</p>':''}
+      <p class="tiny muted" style="margin:9px 0 0">Completed workouts stay in History even if you change the days. Choose 1–4 gym days, or start an unplanned session whenever it suits you.</p>
+    </section>`;
+  }
   function planView(){
-    const start=nextWorkoutDate(),days=[];
-    const monday=new Date(start.getFullYear(),start.getMonth(),start.getDate()-(start.getDay()+6)%7);
+    const now=new Date(),start=nextWorkoutDate(now),days=[];
+    const monday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7);
     let upcoming=nextWorkoutVariant();
     for(let i=0;i<7;i++){
       const d=new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+i);
@@ -1526,6 +1569,7 @@
     }
     const planSetsTotal=PLANS[planTab].reduce((n,id)=>n+exerciseSets(id,planTab),0);
     return `<div class="page-intro"><p class="eyebrow">YOUR ROUTINE</p><h1>My Plan.</h1><p class="small muted">Usually Monday, Wednesday and Friday. A/B follows your last completed workout, even if you train on another day.</p></div>
+      ${weekScheduleMarkup()}
       <div class="switcher" role="group" aria-label="Choose workout"><button class="${planTab==='A'?'active':''}" data-plan="A">Workout A</button><button class="${planTab==='B'?'active':''}" data-plan="B">Workout B</button></div>
       <section class="plan-start">
         <div><span class="stepindicator">${PLANS[planTab].length} EXERCISES · ${planSetsTotal} SETS</span><h2>Workout ${planTab}</h2><p class="small muted mb0">Warm-up → strength → incline walk</p></div>
