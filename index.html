@@ -478,6 +478,10 @@
     .schedule-change-row strong{display:block;font-size:12px;font-weight:750}
     .schedule-change-row small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
     .schedule-change-row .btn{min-height:34px}
+
+    .missed-past-days{border-top:1px solid #405441;margin-top:11px;padding-top:10px}
+    .missed-past-days .flexwrap{margin-top:7px;gap:6px}
+    .missed-past-days .btn{font-size:12px}
   </style>
 </head>
 <body>
@@ -1551,6 +1555,7 @@
     if(item.completed)return '✓ Completed Workout '+item.variant;
     if(item.exception?.status==='moved')return '↪ Moved to '+fmtDate(item.exception.movedTo);
     if(item.exception?.status==='skipped')return 'Skipped';
+    if(item.unlogged)return 'No workout logged';
     if(item.variant)return 'Planned Workout '+item.variant;
     return 'Rest / walking';
   }
@@ -1677,6 +1682,18 @@
     const wed=new Date(now.getFullYear(),now.getMonth(),now.getDate()+(3-now.getDay()));
     return !state.missedWorkoutDays?.[localDate(wed)]&&!state.sessions.some(s=>s.finishedAt&&s.date===localDate(wed));
   }
+  function unloggedPlannedDays(now=new Date()){
+    const today=startOfDay(now);
+    return weekTrainingDates(now).filter(d=>d<=today&&!completedWorkoutOn(localDate(d)));
+  }
+  function missedPastDaysMarkup(now=new Date()){
+    const days=unloggedPlannedDays(now);
+    if(!days.length)return '';
+    return `<div class="missed-past-days">
+      <span class="tiny muted">Earlier planned days without a workout recorded (not automatically counted as missed)</span>
+      <div class="flexwrap">${days.map(d=>`<button type="button" class="btn ghost smallbtn" data-action="mark-missed-date" data-date="${localDate(d)}">Mark ${esc(fmtDate(localDate(d)))} as missed</button>`).join('')}</div>
+    </div>`;
+  }
   function weekScheduleMarkup(now=new Date()){
     const days=gymDaysForWeek(now),isCustom=!!state.weekScheduleOverrides?.[mondayStamp(now)];
     return `<section class="panel week-schedule-panel" aria-label="This week's training days">
@@ -1690,6 +1707,7 @@
         ${isCustom?'<button class="btn ghost smallbtn" data-action="reset-week-days">Reset to Mon / Wed / Fri</button>':''}
       </div>
       ${scheduleChangeSummary(now)}
+      ${missedPastDaysMarkup(now)}
       ${hasConsecutiveTrainingDays(now)?'<p class="small week-recovery-tip"><strong>Back-to-back days:</strong> Both workouts count. A and B overlap on some muscles, so consider a lighter second day if sore or tired. No automatic weight increases.</p>':''}
       <p class="tiny muted" style="margin:9px 0 0">Completed workouts stay in History even if you change the days. Choose 1–4 gym days, or start an unplanned session whenever it suits you.</p>
     </section>`;
@@ -1704,8 +1722,10 @@
       const exception=state.missedWorkoutDays?.[localDate(d)];
       if(logged)days.push({date:d,variant:logged.variant,completed:true});
       else if(exception)days.push({date:d,variant:null,completed:false,exception});
-      else if(scheduled(d)&&d>=start){days.push({date:d,variant:upcoming,completed:false});upcoming=upcoming==='A'?'B':'A';}
-      else days.push({date:d,variant:null,completed:false});
+      else if(scheduled(d)){
+        if(d>=start){days.push({date:d,variant:upcoming,completed:false});upcoming=upcoming==='A'?'B':'A';}
+        else days.push({date:d,variant:null,completed:false,unlogged:true});
+      }else days.push({date:d,variant:null,completed:false});
     }
     const planSetsTotal=PLANS[planTab].reduce((n,id)=>n+exerciseSets(id,planTab),0);
     return `<div class="page-intro"><p class="eyebrow">YOUR ROUTINE</p><h1>My Plan.</h1><p class="small muted">Usually Monday, Wednesday and Friday. A/B follows your last completed workout, even if you train on another day.</p></div>
@@ -1718,7 +1738,7 @@
       <button class="edit-toggle" data-action="toggle-plan-editor" aria-expanded="${planEditorOpen}" aria-controls="plan-editor-panel"><span><strong>Sets, weights & reps</strong><small>Tap to ${planEditorOpen?'hide':'edit'} your workout targets</small></span><span aria-hidden="true">${planEditorOpen?'−':'+'}</span></button>
       ${planEditorOpen?`<div id="plan-editor-panel">${targetsMarkup(planTab)}</div>`:''}
       <details class="disclosure"><summary>Exercise order <span>${PLANS[planTab].length+2} steps</span></summary>${planList(planTab,true)}</details>
-      <details class="disclosure"><summary>Weekly schedule</summary><div class="panel"><div class="stack">${days.map(x=>`<div class="weekday ${localDate(x.date)===localDate()?'today':''}"><div class="day">${x.date.toLocaleDateString('en-GB',{weekday:'short'})}</div><div class="${x.variant||x.exception?'work':'off'}">${esc(scheduledDayDescription(x))}</div></div>`).join('')}</div></div></details>
+      <details class="disclosure"><summary>Weekly schedule</summary><div class="panel"><div class="stack">${days.map(x=>`<div class="weekday ${localDate(x.date)===localDate()?'today':''}"><div class="day">${x.date.toLocaleDateString('en-GB',{weekday:'short'})}</div><div class="${x.variant||x.exception||x.unlogged?'work':'off'}">${esc(scheduledDayDescription(x))}</div></div>`).join('')}</div></div></details>
       <p class="footertext">Changes here apply to future workouts. During a workout, use the +/− controls on the exercise to adjust its sets immediately.</p>`;
   }
   function newSession(variant){const steps=[{type:'tread',id:'warmup',title:'Treadmill warm-up',minutes:Number(state.settings.warmup),incline:0,desc:'Easy walking pace, 0–1% incline to warm your body up.',done:false,skipped:false}];
@@ -2374,6 +2394,13 @@
       state.checkins[localDate()]={energy,soreness,sleep};save();render();toast('Check-in saved');return;
     }
     if(action==='toggle-plan-editor'){planEditorOpen=!planEditorOpen;render();return;}
+    if(action==='mark-missed-date'){
+      const date=el.dataset.date,day=validWorkoutDate(date);
+      if(!day||day>startOfDay(new Date())||!unloggedPlannedDays().some(d=>localDate(d)===date)){toast('That day is not an unlogged gym day this week');return;}
+      if(!confirm('Mark '+fmtDate(date)+' as missed? This will not change your completed workouts or XP.'))return;
+      if(!scheduleChangeFor(date,'skipped')){toast('Could not mark this workout as missed');return;}
+      save();render();toast('Marked missed. Your next A/B workout is unchanged.');return;
+    }
     if(action==='skip-planned-workout'||action==='reschedule-planned-workout'){
       const date=el.dataset.date,day=validWorkoutDate(date),reason=$('#schedule-reason')?.value||'none';
       if(!day||state.active){toast('Finish or save your active workout before changing the schedule');return;}
