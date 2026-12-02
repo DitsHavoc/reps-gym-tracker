@@ -1996,7 +1996,9 @@
     save();render();scrollTop();
   }
   function finishWorkout(){const s=state.active;if(!s)return;const performed=s.steps.some(x=>x.done||x.sets?.some(y=>y.completed));if(!performed){if(!confirm('No work logged yet. Discard this session?'))return;state.active=null;save();render();return;}
-    s.finishedAt=Date.now();s.partial=s.steps.some(x=>!x.done);state.sessions.push(s);state.active=null;save();view='history';expandedHistory=null;justFinishedId=s.id;render();scrollTop();toast('Workout saved — nice work!');}
+    s.finishedAt=Date.now();s.partial=s.steps.some(x=>!x.done);state.sessions.push(s);state.active=null;
+    if(state.missedWorkoutDays?.[s.date])undoScheduleChange(s.date);
+    save();view='history';expandedHistory=null;justFinishedId=s.id;render();scrollTop();toast('Workout saved — nice work!');}
   function scrollTop(){window.scrollTo({top:0,behavior:'smooth'});}
 
   function milestoneGoal(id){
@@ -2367,12 +2369,27 @@
       state.checkins[localDate()]={energy,soreness,sleep};save();render();toast('Check-in saved');return;
     }
     if(action==='toggle-plan-editor'){planEditorOpen=!planEditorOpen;render();return;}
+    if(action==='skip-planned-workout'||action==='reschedule-planned-workout'){
+      const date=el.dataset.date,day=validWorkoutDate(date),reason=$('#schedule-reason')?.value||'none';
+      if(!day||state.active){toast('Finish or save your active workout before changing the schedule');return;}
+      const target=action==='reschedule-planned-workout'?$('#reschedule-date')?.value:null;
+      const moved=action==='reschedule-planned-workout';
+      if(moved&&!rescheduleOptions(date).some(x=>x.date===target)){toast('Choose an available day later this week');return;}
+      if(!confirm(moved?'Move '+fmtDate(date)+' to '+fmtDate(target)+'? Your A/B rotation and completed workouts stay unchanged.':
+          'Skip '+fmtDate(date)+'? Your next planned day stays in place and you can undo this.'))return;
+      if(!scheduleChangeFor(date,moved?'moved':'skipped',target,reason)){toast('Could not change this session. Refresh My Plan and try again.');return;}
+      save();render();toast(moved?'Moved to '+fmtDate(target)+' — your next A/B workout is preserved':'Workout skipped — no penalty or lost XP');return;
+    }
+    if(action==='undo-schedule-change'){
+      if(!undoScheduleChange(el.dataset.date)){toast('Cannot undo after the replacement day has been completed. Your workout history is safe.');return;}
+      save();render();toast('Schedule change undone');return;
+    }
     if(action==='makeup-thursday'){
       const now=new Date();
       if(!missedWednesdayMakeup(now))return;
-      const dates=gymDaysForWeek(now).filter(d=>d!==3);
-      dates.push(4);
-      state.weekScheduleOverrides={...(state.weekScheduleOverrides||{}),[mondayStamp(now)]:dates.sort((a,b)=>a-b)};
+      const wed=new Date(now.getFullYear(),now.getMonth(),now.getDate()+(3-now.getDay()));
+      const thu=new Date(wed.getFullYear(),wed.getMonth(),wed.getDate()+1);
+      if(!scheduleChangeFor(localDate(wed),'moved',localDate(thu))){toast('Could not move Wednesday. Choose a day in My Plan.');return;}
       save();render();toast('Wednesday moved to Thursday. Friday stays planned.');return;
     }
     if(action==='toggle-gym-day'){
@@ -2383,12 +2400,23 @@
       if(!days.includes(day)&&days.length===4){toast('You can plan up to four gym days each week');return;}
       const chosen=(days.includes(day)?days.filter(n=>n!==day):[...days,day]).sort((a,b)=>a-b);
       state.weekScheduleOverrides={...(state.weekScheduleOverrides||{}),[key]:chosen};
+      const changedDay=new Date();changedDay.setDate(changedDay.getDate()+(((day+6)%7)-(changedDay.getDay()+6)%7));
+      const date=localDate(changedDay);
+      if(!days.includes(day)&&state.missedWorkoutDays?.[date])delete state.missedWorkoutDays[date];
+      for(const [original,entry] of Object.entries(state.missedWorkoutDays||{})){
+        if(entry?.status==='moved'&&mondayStamp(original)===key&&!chosen.includes(validWorkoutDate(entry.movedTo)?.getDay())){
+          state.missedWorkoutDays[original]={...entry,status:'skipped',movedTo:null};
+        }
+      }
       save();render();toast('This week updated · '+chosen.length+' gym days');return;
     }
     if(action==='reset-week-days'){
       const key=mondayStamp(new Date());
       if(state.weekScheduleOverrides)delete state.weekScheduleOverrides[key];
-      save();render();toast('This week reset to Mon / Wed / Fri');return;
+      for(const date of Object.keys(state.missedWorkoutDays||{})){
+        if(validWorkoutDate(date)&&mondayStamp(date)===key)delete state.missedWorkoutDays[date];
+      }
+      save();render();toast('Week reset: Mon / Wed / Fri; skipped and moved markers cleared');return;
     }
     if(action==='start')return startWorkout(el.dataset.variant);
     if(action==='set-all-3'||action==='reset-plan-sets'){
