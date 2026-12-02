@@ -671,10 +671,23 @@
     }
     return best;
   }
+  function trainedYesterday(now=new Date()){
+    const today=startOfDay(now);
+    return state.sessions.some(s=>s?.finishedAt&&s.date&&
+      (s.steps||[]).some(step=>step.type==='strength'&&(step.sets||[]).some(set=>set.completed))&&
+      daysBetween(today,new Date(s.date+'T12:00:00'))===1);
+  }
+  function recoveryScheduleTip(now=new Date()){
+    if(trainedYesterday(now))return 'You trained yesterday. Workout A and B share some muscles: keep today comfortable, avoid chasing a PB and shorten the session if you are sore or tired.';
+    const next=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+    if(gymDayFor(now)&&gymDayFor(next))return 'Two gym days in a row are planned. Both count; be ready to make the second session lighter or take a recovery day if needed.';
+    return '';
+  }
   function readiness(){
     const c=state.checkins?.[localDate()];
+    if(c&&(c.energy<=2||c.sleep<=2||c.soreness>=4))return {state:'caution',label:'Consider an easier day',text:'You reported low energy, poor sleep or high soreness. Consider a lighter session, longer rests, or a recovery day. This is self-reported guidance, not a medical measurement.'};
+    if(trainedYesterday())return {state:'caution',label:'Back-to-back gym day',text:'You trained yesterday, and your A/B plans share some muscle groups. Consider a lighter session, no personal-best attempts and longer rests. This is a scheduling reminder, not a measurement of your recovery.'};
     if(!c)return {state:'unknown',label:'No check-in yet',text:'Rate your energy, soreness and sleep to make today’s advice more cautious.'};
-    if(c.energy<=2||c.sleep<=2||c.soreness>=4)return {state:'caution',label:'Consider an easier day',text:'You reported low energy, poor sleep or high soreness. Consider a lighter session, longer rests, or a recovery day. This is self-reported guidance, not a medical measurement.'};
     return {state:'normal',label:'Normal training may be fine',text:'Your check-in looks reasonable. Still adjust your workout based on how you feel while moving.'};
   }
   function timedCoach(id,history,pb){
@@ -1385,6 +1398,7 @@
           <div style="text-align:right"><strong style="font-size:22px">${xp.xp} XP</strong><span style="display:block">${xp.next} XP to next level</span></div></div>
         <div class="xpbar" role="progressbar" aria-label="Level progress" aria-valuenow="${xp.progress}" aria-valuemin="0" aria-valuemax="250"><div style="width:${xp.progress/250*100}%"></div></div>
         <div class="row small"><span>${xp.week.sessions}/3 training days this week</span><span>${xp.badges} achievements unlocked</span></div></button>
+      ${recoveryScheduleTip()?'<p class="training-recovery-tip">'+esc(recoveryScheduleTip())+'</p>':''}
       <div class="panel"><h3>How do you feel today?</h3><p class="small muted">Optional check-in. This does not change your workout automatically.</p>
         <div class="checkin-grid">
           ${[['energy','Energy'],['soreness','Soreness'],['sleep','Sleep']].map(([id,label])=>`<div class="field"><label for="check-${id}">${label}</label><select id="check-${id}"><option value="">Choose</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${check?.[id]===n?'selected':''}>${n}/5</option>`).join('')}</select></div>`).join('')}
@@ -1475,6 +1489,15 @@
       <span class="fun-stats-preview-copy"><strong>Fun stats &amp; comparisons</strong><small>${esc(detail)}</small></span>
       <span aria-hidden="true">›</span></button>`;
   }
+  function todayRecoveryMarkup(now=new Date()){
+    const msg=recoveryScheduleTip(now);
+    const move=missedWednesdayMakeup(now);
+    if(!msg&&!move)return '';
+    return `<div class="training-day-note">
+      ${msg?'<p class="training-recovery-tip">'+esc(msg)+'</p>':''}
+      ${move?'<button type="button" class="btn ghost smallbtn block training-move-day" data-action="makeup-thursday">Missed Wednesday? Move your session to Thursday</button>':''}
+    </div>`;
+  }
   function todayView(){
     if(state.active)return liveView();
     const date=nextWorkoutDate(),variant=nextWorkoutVariant(),now=new Date();
@@ -1491,6 +1514,7 @@
         <button class="btn primary big block" data-action="start" data-variant="${variant}">${icon('play')} Start Workout ${variant}</button>
         <button class="text-link hero-secondary" data-nav="plan">Change exercises, sets or weights</button>
       </section>
+      ${todayRecoveryMarkup(now)}
       <div class="home-metrics">
         <div><span class="small muted">This week</span><strong>${count} <small>/ 3 workouts</small></strong></div>
         <button type="button" class="journey-home-button" data-nav="journey"><span class="small muted">Training journey ↗</span><strong>Level ${xp.level} <small>· ${xp.next} XP to next</small></strong></button>
@@ -2226,6 +2250,29 @@
       state.checkins[localDate()]={energy,soreness,sleep};save();render();toast('Check-in saved');return;
     }
     if(action==='toggle-plan-editor'){planEditorOpen=!planEditorOpen;render();return;}
+    if(action==='makeup-thursday'){
+      const now=new Date();
+      if(!missedWednesdayMakeup(now))return;
+      const dates=gymDaysForWeek(now).filter(d=>d!==3);
+      dates.push(4);
+      state.weekScheduleOverrides={...(state.weekScheduleOverrides||{}),[mondayStamp(now)]:dates.sort((a,b)=>a-b)};
+      save();render();toast('Wednesday moved to Thursday. Friday stays planned.');return;
+    }
+    if(action==='toggle-gym-day'){
+      const day=Number(el.dataset.day);
+      if(!Number.isInteger(day)||day<0||day>6)return;
+      const key=mondayStamp(new Date()),days=gymDaysForWeek();
+      if(days.includes(day)&&days.length===1){toast('Keep at least one gym day planned');return;}
+      if(!days.includes(day)&&days.length===4){toast('You can plan up to four gym days each week');return;}
+      const chosen=(days.includes(day)?days.filter(n=>n!==day):[...days,day]).sort((a,b)=>a-b);
+      state.weekScheduleOverrides={...(state.weekScheduleOverrides||{}),[key]:chosen};
+      save();render();toast('This week updated · '+chosen.length+' gym days');return;
+    }
+    if(action==='reset-week-days'){
+      const key=mondayStamp(new Date());
+      if(state.weekScheduleOverrides)delete state.weekScheduleOverrides[key];
+      save();render();toast('This week reset to Mon / Wed / Fri');return;
+    }
     if(action==='start')return startWorkout(el.dataset.variant);
     if(action==='set-all-3'||action==='reset-plan-sets'){
       const variant=el.dataset.variant;
