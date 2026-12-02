@@ -464,6 +464,20 @@
     .training-recovery-inline{border:1px solid #705f47;border-radius:9px;margin:0 0 9px;padding:7px 10px;background:#2a2c21}
     .training-recovery-inline summary{font-size:11px;color:#e3ce9d;cursor:pointer;font-weight:750}
     .training-recovery-inline p{margin:6px 0 2px;line-height:1.5}
+
+    .schedule-adjust{margin:10px 0 12px}
+    .schedule-adjust>summary{min-height:45px;padding:11px 14px;font-size:13px}
+    .schedule-adjust-body{padding:12px 14px;display:grid;gap:11px}
+    .schedule-adjust-body>p{margin:0}
+    .schedule-adjust-body .field select{font-size:14px;height:44px}
+    .schedule-adjust-body .btn{min-height:43px}
+    .schedule-adjust-move{border-top:1px solid #384b3d;padding-top:11px;display:grid;gap:10px}
+    .schedule-change-summary{border:1px solid #4a604c;border-radius:12px;margin:8px 0 12px;background:#1d2b22;padding:6px 11px}
+    .schedule-change-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0}
+    .schedule-change-row+.schedule-change-row{border-top:1px solid #374b3d}
+    .schedule-change-row strong{display:block;font-size:12px;font-weight:750}
+    .schedule-change-row small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+    .schedule-change-row .btn{min-height:34px}
   </style>
 </head>
 <body>
@@ -685,7 +699,7 @@
   function recoveryScheduleTip(now=new Date()){
     if(trainedYesterday(now))return 'You trained yesterday. Workout A and B share some muscles: keep today comfortable, avoid chasing a PB and shorten the session if you are sore or tired.';
     const next=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
-    if(gymDayFor(now)&&gymDayFor(next))return 'Two gym days in a row are planned. Both count; be ready to make the second session lighter or take a recovery day if needed.';
+    if(gymDayFor(now)&&!state.missedWorkoutDays?.[localDate(now)]&&gymDayFor(next)&&!state.missedWorkoutDays?.[localDate(next)])return 'Two gym days in a row are planned. Both count; be ready to make the second session lighter or take a recovery day if needed.';
     return '';
   }
   function readiness(){
@@ -1503,6 +1517,43 @@
       ${move?'<button type="button" class="btn ghost smallbtn block training-move-day" data-action="makeup-thursday">Missed Wednesday? Move your session to Thursday</button>':''}
     </div>`;
   }
+  function scheduleChangeSummary(now=new Date()){
+    const entries=scheduleChangesThisWeek(now);
+    if(!entries.length)return '';
+    return `<div class="schedule-change-summary" aria-label="Workout schedule changes this week">
+      ${entries.map(([date,change])=>`<div class="schedule-change-row">
+        <span><strong>${esc(fmtDate(date))} ${change.status==='moved'?'moved to '+esc(fmtDate(change.movedTo)):'skipped'}</strong>
+          ${SKIP_REASONS[change.reason]?'<small>'+esc(SKIP_REASONS[change.reason])+'</small>':''}</span>
+        <button class="btn ghost smallbtn" type="button" data-action="undo-schedule-change" data-date="${esc(date)}">Undo</button>
+      </div>`).join('')}
+    </div>`;
+  }
+  function skipRescheduleMarkup(date){
+    const key=localDate(date),options=rescheduleOptions(key);
+    return `<details class="disclosure schedule-adjust">
+      <summary>Can't make ${esc(fmtDate(key))}? <span>Skip / reschedule</span></summary>
+      <div class="schedule-adjust-body">
+        <p class="small muted">Plans change. No missed-workout penalty, no reset, and your next A/B session stays in order.</p>
+        <div class="field"><label for="schedule-reason">Reason (optional)</label>
+          <select id="schedule-reason">
+            ${Object.entries(SKIP_REASONS).map(([value,label])=>`<option value="${value}">${esc(label||'No reason')}</option>`).join('')}
+          </select></div>
+        <button class="btn ghost block" type="button" data-action="skip-planned-workout" data-date="${esc(key)}">Skip ${esc(fmtDate(key))}</button>
+        ${options.length?`<div class="schedule-adjust-move">
+          <div class="field"><label for="reschedule-date">Or move it to</label>
+            <select id="reschedule-date">${options.map(opt=>`<option value="${opt.date}">${esc(opt.label)}</option>`).join('')}</select></div>
+          <button class="btn primary block" type="button" data-action="reschedule-planned-workout" data-date="${esc(key)}">Move session</button>
+        </div>`:'<p class="tiny muted">No free days remain later this week. Skip this session or change next week in My Plan.</p>'}
+      </div>
+    </details>`;
+  }
+  function scheduledDayDescription(item){
+    if(item.completed)return '✓ Completed Workout '+item.variant;
+    if(item.exception?.status==='moved')return '↪ Moved to '+fmtDate(item.exception.movedTo);
+    if(item.exception?.status==='skipped')return 'Skipped';
+    if(item.variant)return 'Planned Workout '+item.variant;
+    return 'Rest / walking';
+  }
   function todayView(){
     if(state.active)return liveView();
     const date=nextWorkoutDate(),variant=nextWorkoutVariant(),now=new Date();
@@ -1519,6 +1570,8 @@
         <button class="btn primary big block" data-action="start" data-variant="${variant}">${icon('play')} Start Workout ${variant}</button>
         <button class="text-link hero-secondary" data-nav="plan">Change exercises, sets or weights</button>
       </section>
+      ${skipRescheduleMarkup(date)}
+      ${scheduleChangeSummary(now)}
       ${todayRecoveryMarkup(now)}
       <div class="home-metrics">
         <div><span class="small muted">This week</span><strong>${count} <small>/ 3 workouts</small></strong></div>
@@ -1610,7 +1663,8 @@
   }
   function weekTrainingDates(now=new Date()){
     const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7);
-    return gymDaysForWeek(now).map(day=>new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+((day+6)%7))).sort((a,b)=>a-b);
+    return gymDaysForWeek(now).map(day=>new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+((day+6)%7)))
+      .filter(d=>!state.missedWorkoutDays?.[localDate(d)]).sort((a,b)=>a-b);
   }
   function hasConsecutiveTrainingDays(now=new Date()){
     const days=weekTrainingDates(now);
@@ -1635,6 +1689,7 @@
         ${missedWednesdayMakeup(now)?'<button class="btn primary smallbtn" data-action="makeup-thursday">Move Wednesday to Thursday</button>':''}
         ${isCustom?'<button class="btn ghost smallbtn" data-action="reset-week-days">Reset to Mon / Wed / Fri</button>':''}
       </div>
+      ${scheduleChangeSummary(now)}
       ${hasConsecutiveTrainingDays(now)?'<p class="small week-recovery-tip"><strong>Back-to-back days:</strong> Both workouts count. A and B overlap on some muscles, so consider a lighter second day if sore or tired. No automatic weight increases.</p>':''}
       <p class="tiny muted" style="margin:9px 0 0">Completed workouts stay in History even if you change the days. Choose 1–4 gym days, or start an unplanned session whenever it suits you.</p>
     </section>`;
@@ -1646,7 +1701,9 @@
     for(let i=0;i<7;i++){
       const d=new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+i);
       const logged=state.sessions.filter(s=>s.finishedAt&&s.date===localDate(d)&&['A','B'].includes(s.variant)).slice().sort((a,b)=>b.finishedAt-a.finishedAt)[0];
+      const exception=state.missedWorkoutDays?.[localDate(d)];
       if(logged)days.push({date:d,variant:logged.variant,completed:true});
+      else if(exception)days.push({date:d,variant:null,completed:false,exception});
       else if(scheduled(d)&&d>=start){days.push({date:d,variant:upcoming,completed:false});upcoming=upcoming==='A'?'B':'A';}
       else days.push({date:d,variant:null,completed:false});
     }
@@ -1661,7 +1718,7 @@
       <button class="edit-toggle" data-action="toggle-plan-editor" aria-expanded="${planEditorOpen}" aria-controls="plan-editor-panel"><span><strong>Sets, weights & reps</strong><small>Tap to ${planEditorOpen?'hide':'edit'} your workout targets</small></span><span aria-hidden="true">${planEditorOpen?'−':'+'}</span></button>
       ${planEditorOpen?`<div id="plan-editor-panel">${targetsMarkup(planTab)}</div>`:''}
       <details class="disclosure"><summary>Exercise order <span>${PLANS[planTab].length+2} steps</span></summary>${planList(planTab,true)}</details>
-      <details class="disclosure"><summary>Weekly schedule</summary><div class="panel"><div class="stack">${days.map(x=>`<div class="weekday ${localDate(x.date)===localDate()?'today':''}"><div class="day">${x.date.toLocaleDateString('en-GB',{weekday:'short'})}</div><div class="${x.variant?'work':'off'}">${x.variant?(x.completed?'✓ Completed ':'Planned ')+'Workout '+x.variant:'Rest / walking'}</div></div>`).join('')}</div></div></details>
+      <details class="disclosure"><summary>Weekly schedule</summary><div class="panel"><div class="stack">${days.map(x=>`<div class="weekday ${localDate(x.date)===localDate()?'today':''}"><div class="day">${x.date.toLocaleDateString('en-GB',{weekday:'short'})}</div><div class="${x.variant||x.exception?'work':'off'}">${esc(scheduledDayDescription(x))}</div></div>`).join('')}</div></div></details>
       <p class="footertext">Changes here apply to future workouts. During a workout, use the +/− controls on the exercise to adjust its sets immediately.</p>`;
   }
   function newSession(variant){const steps=[{type:'tread',id:'warmup',title:'Treadmill warm-up',minutes:Number(state.settings.warmup),incline:0,desc:'Easy walking pace, 0–1% incline to warm your body up.',done:false,skipped:false}];
