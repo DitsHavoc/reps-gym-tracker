@@ -460,6 +460,10 @@
     .week-actions .btn{font-size:12px}
     .week-recovery-tip,.training-recovery-tip{border-left:3px solid #ddb374;background:#302d21;border-radius:0 8px 8px 0;padding:10px 11px;margin:10px 0;color:#e4d8bf;font-size:12px;line-height:1.5}
     .training-recovery-tip{margin:10px 0}
+
+    .training-recovery-inline{border:1px solid #705f47;border-radius:9px;margin:0 0 9px;padding:7px 10px;background:#2a2c21}
+    .training-recovery-inline summary{font-size:11px;color:#e3ce9d;cursor:pointer;font-weight:750}
+    .training-recovery-inline p{margin:6px 0 2px;line-height:1.5}
   </style>
 </head>
 <body>
@@ -1593,12 +1597,12 @@
     }
     const planSetsTotal=PLANS[planTab].reduce((n,id)=>n+exerciseSets(id,planTab),0);
     return `<div class="page-intro"><p class="eyebrow">YOUR ROUTINE</p><h1>My Plan.</h1><p class="small muted">Usually Monday, Wednesday and Friday. A/B follows your last completed workout, even if you train on another day.</p></div>
-      ${weekScheduleMarkup()}
       <div class="switcher" role="group" aria-label="Choose workout"><button class="${planTab==='A'?'active':''}" data-plan="A">Workout A</button><button class="${planTab==='B'?'active':''}" data-plan="B">Workout B</button></div>
       <section class="plan-start">
         <div><span class="stepindicator">${PLANS[planTab].length} EXERCISES · ${planSetsTotal} SETS</span><h2>Workout ${planTab}</h2><p class="small muted mb0">Warm-up → strength → incline walk</p></div>
         <button class="btn primary big block" data-action="start" data-variant="${planTab}">${icon('play')} ${state.active?'Resume Workout '+state.active.variant:'Start Workout '+planTab}</button>
       </section>
+      ${weekScheduleMarkup()}
       <button class="edit-toggle" data-action="toggle-plan-editor" aria-expanded="${planEditorOpen}" aria-controls="plan-editor-panel"><span><strong>Sets, weights & reps</strong><small>Tap to ${planEditorOpen?'hide':'edit'} your workout targets</small></span><span aria-hidden="true">${planEditorOpen?'−':'+'}</span></button>
       ${planEditorOpen?`<div id="plan-editor-panel">${targetsMarkup(planTab)}</div>`:''}
       <details class="disclosure"><summary>Exercise order <span>${PLANS[planTab].length+2} steps</span></summary>${planList(planTab,true)}</details>
@@ -1679,6 +1683,7 @@
       <div class="row"><div><span class="eyebrow">WORKOUT ${esc(s.variant)} · ${fmtDate(s.date)}</span><h2>Step ${s.stepIndex+1} of ${s.steps.length} <span class="workout-header-progress">· ${progress}%</span></h2></div><button class="btn smallbtn ghost" data-action="back-plan">← Exit</button></div>
       <div class="progress"><div style="width:${progress}%"></div></div>
     </div>
+    ${trainedYesterday()?'<details class="training-recovery-inline"><summary>Back-to-back gym day · go easier if needed</summary><p class="tiny muted">A and B overlap on some muscles. Avoid chasing a personal best, take longer rests and shorten the session if tired or sore.</p></details>':''}
     ${switching?exerciseBreakMarkup(s.exerciseBreak,step):`<section class="focuscard lift-card">
       <div class="focus-overline"><span class="stepindicator">${step.type==='tread'?'TREADMILL':'STRENGTH'}</span><span class="small muted">${step.type==='strength'?`${setDoneCount(step)} / ${step.targetSets} sets done`:`${step.minutes} min planned`}</span></div>
       <h1>${esc(step.title)}</h1><details class="active-technique"><summary>${step.type==='strength'?'Technique tips':'Walking guidance'}</summary><p class="instruction">${esc(step.type==='strength'?EXERCISES[step.id].hint:step.desc)}</p></details>
