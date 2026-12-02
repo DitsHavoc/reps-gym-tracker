@@ -502,7 +502,7 @@
   const DEFAULT = () => ({
     settings:{ warmup:6, cardio:15, incline:2, bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
-    planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, sessions:[], measurements:[], active:null
+    planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
   });
   function load() {
     let saved;
@@ -524,6 +524,7 @@
       lastBackupAt:Number(saved.lastBackupAt)||0,backupRemindedAt:Number(saved.backupRemindedAt)||0,
       weighInRemindAfter:Number(saved.weighInRemindAfter)||0,
       weekScheduleOverrides:saved.weekScheduleOverrides&&typeof saved.weekScheduleOverrides==='object'&&!Array.isArray(saved.weekScheduleOverrides)?saved.weekScheduleOverrides:{},
+      missedWorkoutDays:saved.missedWorkoutDays&&typeof saved.missedWorkoutDays==='object'&&!Array.isArray(saved.missedWorkoutDays)?saved.missedWorkoutDays:{},
       sessions:Array.isArray(saved.sessions)?saved.sessions:[],
       measurements:Array.isArray(saved.measurements)?saved.measurements:[],
       active:saved.active&&Array.isArray(saved.active.steps)?saved.active:null
@@ -599,7 +600,7 @@
   function nextWorkoutDate(today=new Date()){
     let d=startOfDay(today);
     for(let i=0;i<15;i++){
-      if(gymDayFor(d)&&!state.sessions.some(s=>s.finishedAt&&s.date===localDate(d)))return d;
+      if(gymDayFor(d)&&!state.missedWorkoutDays?.[localDate(d)]&&!state.sessions.some(s=>s.finishedAt&&s.date===localDate(d)))return d;
       d.setDate(d.getDate()+1);
     }
     return d;
@@ -1553,6 +1554,60 @@
       <p class="tiny muted" style="margin:12px 0 0">The suggested programme uses 3 sets for lifts and 2 timed plank holds. You can change either here or during training.</p>
     </div>`;
   }
+  const SKIP_REASONS={none:'',sleep:'Poor sleep',unwell:'Unwell',work:'Work',other:'Other plans'};
+  function validWorkoutDate(key){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(key)))return null;
+    const d=new Date(key+'T12:00:00');
+    return Number.isFinite(d.getTime())&&localDate(d)===key?d:null;
+  }
+  function completedWorkoutOn(date){
+    return state.sessions.some(s=>s?.finishedAt&&s.date===date);
+  }
+  function rescheduleOptions(date){
+    const source=validWorkoutDate(date);
+    if(!source||completedWorkoutOn(date))return [];
+    const week=mondayStamp(source),today=startOfDay(new Date()),options=[];
+    for(let days=1;days<=6;days++){
+      const d=new Date(source.getFullYear(),source.getMonth(),source.getDate()+days);
+      const key=localDate(d);
+      if(mondayStamp(d)!==week||d<today||gymDayFor(d)||state.missedWorkoutDays?.[key]||completedWorkoutOn(key))continue;
+      options.push({date:key,label:fmtDate(key)});
+    }
+    return options;
+  }
+  function scheduleChangeFor(date,status,newDate=null,reason='none'){
+    const source=validWorkoutDate(date);
+    if(!source||completedWorkoutOn(date)||state.active||!gymDayFor(source)||state.missedWorkoutDays?.[date])return false;
+    if(status==='moved'){
+      const target=validWorkoutDate(newDate);
+      if(!target||!rescheduleOptions(date).some(x=>x.date===newDate))return false;
+      const key=mondayStamp(source),days=gymDaysForWeek(source).filter(d=>d!==source.getDay());
+      if(days.includes(target.getDay()))return false;
+      days.push(target.getDay());
+      state.weekScheduleOverrides={...(state.weekScheduleOverrides||{}),[key]:days.sort((a,b)=>a-b)};
+    }else if(status!=='skipped')return false;
+    state.missedWorkoutDays={...(state.missedWorkoutDays||{}),[date]:{
+      status,movedTo:status==='moved'?newDate:null,reason:Object.hasOwn(SKIP_REASONS,reason)?reason:'none',recordedAt:Date.now()
+    }};
+    return true;
+  }
+  function undoScheduleChange(date){
+    const changed=state.missedWorkoutDays?.[date],source=validWorkoutDate(date);
+    if(!changed||!source||completedWorkoutOn(date)||state.active)return false;
+    if(changed.status==='moved'&&validWorkoutDate(changed.movedTo)){
+      const target=validWorkoutDate(changed.movedTo),days=gymDaysForWeek(source);
+      if(completedWorkoutOn(changed.movedTo)||!days.includes(target.getDay()))return false;
+      const restored=days.filter(d=>d!==target.getDay());
+      if(!restored.includes(source.getDay()))restored.push(source.getDay());
+      state.weekScheduleOverrides={...(state.weekScheduleOverrides||{}),[mondayStamp(source)]:restored.sort((a,b)=>a-b)};
+    }
+    delete state.missedWorkoutDays[date];
+    return true;
+  }
+  function scheduleChangesThisWeek(now=new Date()){
+    const week=mondayStamp(now);
+    return Object.entries(state.missedWorkoutDays||{}).filter(([date,entry])=>validWorkoutDate(date)&&mondayStamp(validWorkoutDate(date))===week&&['skipped','moved'].includes(entry?.status)).sort(([a],[b])=>a.localeCompare(b));
+  }
   function weekTrainingDates(now=new Date()){
     const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7);
     return gymDaysForWeek(now).map(day=>new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+((day+6)%7))).sort((a,b)=>a-b);
@@ -1566,7 +1621,7 @@
     const days=gymDaysForWeek(now);
     if(!days.includes(3)||days.includes(4)||!days.includes(5))return false;
     const wed=new Date(now.getFullYear(),now.getMonth(),now.getDate()+(3-now.getDay()));
-    return !state.sessions.some(s=>s.finishedAt&&s.date===localDate(wed));
+    return !state.missedWorkoutDays?.[localDate(wed)]&&!state.sessions.some(s=>s.finishedAt&&s.date===localDate(wed));
   }
   function weekScheduleMarkup(now=new Date()){
     const days=gymDaysForWeek(now),isCustom=!!state.weekScheduleOverrides?.[mondayStamp(now)];
@@ -2453,7 +2508,8 @@
     if(el.matches('[data-weight]')){const val=el.value.trim();if(val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>1000)){toast('Please enter a valid weight');render();return;}state.weights[el.dataset.weight]=val===''?'':Number(val);save();return;}if(el.matches('#importFile')&&el.files?.length){try{const raw=await el.files[0].text(),obj=JSON.parse(raw);if(obj.app!=='REPS'||!Array.isArray(obj.sessions)||!obj.settings||!obj.weights){toast('Not a valid REPS backup');return;}if(!confirm(describeBackupImport(obj,el.files[0].name)))return;if(!createSafetyCopy('Before importing a backup')){toast('Cannot create recovery copy; import cancelled');return;}const d=DEFAULT();state={settings:{...d.settings,...Object.fromEntries(Object.entries(obj.settings).filter(([key])=>key!=='comeback'))},weights:{...d.weights,...obj.weights},planned:obj.planned&&typeof obj.planned==='object'?obj.planned:{},milestones:obj.milestones&&typeof obj.milestones==='object'?obj.milestones:{},comparisonProfile:obj.comparisonProfile&&typeof obj.comparisonProfile==='object'?{...d.comparisonProfile,...obj.comparisonProfile}:d.comparisonProfile,xpMigration:obj.xpMigration&&Number.isFinite(Number(obj.xpMigration.cutoff))&&Number.isFinite(Number(obj.xpMigration.xp))?{cutoff:Number(obj.xpMigration.cutoff),xp:Math.max(0,Number(obj.xpMigration.xp))}:null,planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},threeSetDefaultsApplied:obj.threeSetDefaultsApplied===true,checkins:obj.checkins&&typeof obj.checkins==='object'?obj.checkins:{},proteinDays:obj.proteinDays&&typeof obj.proteinDays==='object'?obj.proteinDays:{},
         exerciseNotes:obj.exerciseNotes&&typeof obj.exerciseNotes==='object'?obj.exerciseNotes:{},
         lastBackupAt:Number(obj.lastBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,weighInRemindAfter:Number(obj.weighInRemindAfter)||0,
-        weekScheduleOverrides:obj.weekScheduleOverrides&&typeof obj.weekScheduleOverrides==='object'&&!Array.isArray(obj.weekScheduleOverrides)?obj.weekScheduleOverrides:{},sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
+        weekScheduleOverrides:obj.weekScheduleOverrides&&typeof obj.weekScheduleOverrides==='object'&&!Array.isArray(obj.weekScheduleOverrides)?obj.weekScheduleOverrides:{},
+        missedWorkoutDays:obj.missedWorkoutDays&&typeof obj.missedWorkoutDays==='object'&&!Array.isArray(obj.missedWorkoutDays)?obj.missedWorkoutDays:{},sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
   document.addEventListener('input',e=>{
     if(e.target.matches('[data-exercise-note]')){
       const id=e.target.dataset.exerciseNote;
