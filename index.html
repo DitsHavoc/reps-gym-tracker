@@ -1996,8 +1996,13 @@
     save();render();scrollTop();
   }
   function finishWorkout(){const s=state.active;if(!s)return;const performed=s.steps.some(x=>x.done||x.sets?.some(y=>y.completed));if(!performed){if(!confirm('No work logged yet. Discard this session?'))return;state.active=null;save();render();return;}
-    s.finishedAt=Date.now();s.partial=s.steps.some(x=>!x.done);state.sessions.push(s);state.active=null;
-    if(state.missedWorkoutDays?.[s.date])undoScheduleChange(s.date);
+    s.finishedAt=Date.now();s.partial=s.steps.some(x=>!x.done);state.active=null;
+    // Logging a real workout overrides any earlier "missed" marker for that day.
+    // Do this before appending the new finished session so Undo can restore a moved plan.
+    if(state.missedWorkoutDays?.[s.date]){
+      if(!undoScheduleChange(s.date))delete state.missedWorkoutDays[s.date];
+    }
+    state.sessions.push(s);
     save();view='history';expandedHistory=null;justFinishedId=s.id;render();scrollTop();toast('Workout saved — nice work!');}
   function scrollTop(){window.scrollTo({top:0,behavior:'smooth'});}
 
