@@ -491,6 +491,19 @@
     .auto-backup-row>div:first-child{display:grid;gap:2px}
     .auto-backup-row strong{font-size:12px}
     .auto-backup-row .btn{font-size:11px}
+
+    .performance-comparison{border-top:1px solid #405341;padding-top:14px;margin-top:15px}
+    .performance-comparison h3{font-size:15px;margin:0}
+    .comparison-exercise-list{display:grid;gap:8px;margin-top:10px}
+    .comparison-exercise{border:1px solid #405341;border-radius:9px;padding:10px;display:grid;gap:4px;min-width:0}
+    .comparison-exercise .row{gap:7px;align-items:start;flex-wrap:wrap}
+    .comparison-exercise strong{font-size:12px}
+    .comparison-exercise>span{line-height:1.45}
+    .comparison-status{font-size:11px;font-weight:750;line-height:1.35}
+    .comparison-status.up{color:var(--accent)}
+    .comparison-status.same{color:#ccd9ce}
+    .comparison-status.adjusted,.comparison-status.different{color:#dec791}
+    .comparison-status.baseline{color:#a3c9de}
   </style>
 </head>
 <body>
@@ -997,6 +1010,55 @@
     }
     return {sets:completed.length,cardio,duration,best,improved,volume:totalVolume(session)};
   }
+  function performanceComparison(session){
+    if(!session)return [];
+    const prior=state.sessions.filter(s=>s.id!==session.id&&s.finishedAt&&Number(s.finishedAt)<Number(session.finishedAt||Date.now())).sort((a,b)=>Number(b.finishedAt)-Number(a.finishedAt));
+    return (session.steps||[]).filter(step=>step.type==='strength'&&(step.sets||[]).some(x=>x.completed)).map(step=>{
+      const current=step.sets.filter(x=>x.completed&&Number.isFinite(Number(x.reps)));
+      const entry=prior.map(s=>({session:s,step:(s.steps||[]).find(p=>p.type==='strength'&&p.id===step.id)}))
+        .find(x=>x.step&&(x.step.sets||[]).some(set=>set.completed));
+      const previous=(entry?.step?.sets||[]).filter(x=>x.completed&&Number.isFinite(Number(x.reps)));
+      const timed=timedExercise(step.id),unit=EXERCISES[step.id]?.unit||'kg';
+      const describe=sets=>{
+        if(!sets.length)return '—';
+        if(timed)return Math.max(...sets.map(x=>Number(x.reps)))+' sec longest hold ('+sets.length+' sets)';
+        const vals=[...new Set(sets.map(x=>Number(x.weight)))];
+        return (vals.length===1?fmtN(vals[0])+' '+unit:'Mixed loads')+' · '+sets.map(x=>Number(x.reps)).join('/')+' reps';
+      };
+      const base={id:step.id,name:step.title,now:describe(current),before:describe(previous),date:entry?.session?.date||null,status:'baseline',label:'First comparison'};
+      if(!previous.length)return {...base,status:'baseline',label:'First recorded result'};
+      if(timed){
+        const now=Math.max(...current.map(x=>Number(x.reps))),before=Math.max(...previous.map(x=>Number(x.reps)));
+        return {...base,status:now>before?'up':now===before?'same':'adjusted',label:now>before?'Longer hold':now===before?'Matched previous hold':'Shorter hold this time'};
+      }
+      const loads=sets=>[...new Set(sets.map(x=>Number(x.weight)))];
+      const now=loads(current),before=loads(previous);
+      if(now.length!==1||before.length!==1)return {...base,status:'different',label:'Different loads · not directly comparable'};
+      if(now[0]>before[0]&&current.every(x=>Number(x.reps)>=6))
+        return {...base,status:'up',label:'Heavier weight'};
+      if(now[0]!==before[0])return {...base,status:'adjusted',label:now[0]>before[0]?'Heavier, building reps':'Lighter load this time'};
+      if(current.length!==previous.length)return {...base,status:'different',label:session.mode==='quick'?'Quick session · fewer sets':'Different set counts'};
+      const total=sets=>sets.reduce((n,x)=>n+Number(x.reps),0),delta=total(current)-total(previous);
+      return {...base,status:delta>0?'up':delta===0?'same':'adjusted',label:delta>0?'+'+delta+' reps at same weight':delta===0?'Matched previous session':Math.abs(delta)+' fewer reps this time'};
+    });
+  }
+  function performanceComparisonMarkup(session){
+    const rows=performanceComparison(session);
+    if(!rows.length)return '';
+    const improved=rows.filter(x=>x.status==='up').length,matched=rows.filter(x=>x.status==='same').length,baseline=rows.filter(x=>x.status==='baseline').length;
+    return `<section class="performance-comparison" aria-label="Performance compared with last time">
+      <div class="row"><h3>How you did vs last time</h3><span class="tiny muted">${improved} improved · ${matched} matched</span></div>
+      <p class="tiny muted">${session.mode==='quick'?'Quick 30 · shorter sessions count. Fewer sets are not treated as a decline.':'Comparisons use the previous time you performed each movement, including workouts of the other type.'}</p>
+      <div class="comparison-exercise-list">
+      ${rows.map(x=>`<div class="comparison-exercise">
+        <div class="row"><strong>${esc(x.name)}</strong><span class="comparison-status ${x.status}">${esc(x.label)}</span></div>
+        <span class="tiny"><strong>Today:</strong> ${esc(x.now)}</span>
+        <span class="tiny muted"><strong>Previous${x.date?' ('+fmtDate(x.date)+')':''}:</strong> ${esc(x.before)}</span>
+      </div>`).join('')}
+      </div>
+      ${baseline?'<p class="tiny muted" style="margin-top:8px">First recorded results establish your baseline; improvements need a previous session to compare.</p>':''}
+    </section>`;
+  }
   function finishedClimbMarkup(session){
     const stats=realWorldTotals([session]);
     if(!stats.walksWithElevation||stats.metresUp<=0)return '';
@@ -1013,7 +1075,7 @@
       </div>
       ${x.best?`<p class="summary-best"><strong>Heaviest logged set:</strong> ${esc(x.best.step.title)} · ${fmtN(Number(x.best.set.weight))} ${esc(EXERCISES[x.best.step.id]?.unit||'kg')} × ${esc(x.best.set.reps)} reps</p>`:''}
       ${finishedClimbMarkup(session)}
-      <p class="small muted">${x.improved.length?`Improved: ${x.improved.map(v=>esc(v.name)+' ('+v.detail+')').join(', ')}.`:'Good baseline logged. Keep training and comparisons will appear here.'}</p>
+      ${performanceComparisonMarkup(session)}
       ${(() => {const earned=journeyLedger().find(e=>e.session.id===session.id);return earned?.xp?`<div class="journey-earned-summary"><strong>+${earned.xp} XP</strong><span>Earned towards your Training Journey</span></div>`:'';})()}
       <div class="flexwrap"><button class="btn primary" data-nav="coach">See Coach ${icon('arrow')}</button><button class="btn ghost" data-nav="journey">Training Journey</button></div></div>`;
   }
@@ -2251,7 +2313,7 @@
     return `<button class="history-item" data-history="${esc(s.id)}" aria-expanded="${expanded}">
       <div class="row"><strong>Workout ${esc(s.variant)} ${s.mode==='quick'?'<span class="tiny muted">(Quick 30)</span>':''} ${s.partial?'<span class="tiny muted">(partial)</span>':''}</strong><span class="badge">${sets} sets</span></div>
       <div class="small muted" style="margin-top:7px">${fmtDate(s.date)} · ${Math.max(1,Math.round(((s.finishedAt||s.startedAt)-s.startedAt)/60000))} min · ${fmtN(totalVolume(s))} kg total volume${climb.walksWithElevation&&climb.metresUp>0?' · ↑'+fmtN(climb.metresUp)+' m estimated climb':''}</div>
-    </button>${expanded?`<div class="history-details"><p class="tiny muted">Use Edit beside a set to correct a logging mistake. Your other sets and sessions are untouched.</p>
+    </button>${expanded?`<div class="history-details">${performanceComparisonMarkup(s)}<p class="tiny muted">Use Edit beside a set to correct a logging mistake. Your other sets and sessions are untouched.</p>
     <div class="history-table-wrap"><table><thead><tr><th>Exercise</th><th>Weight</th><th>Reps / hold</th></tr></thead><tbody>
     ${(s.steps||[]).map((x,si)=>x.type==='strength'?(x.sets||[]).map((set,i)=>set.completed?historyEditRow(s,x,si,set,i):'').join(''):`<tr><td>${esc(x.title)}</td><td colspan="2">${x.done?(x.actual?.minutes??x.minutes)+' min'+(x.id==='cardio'?', '+(x.actual?.incline??x.incline)+'% incline'+loggedTreadmillSpeed(x.actual):''):'Not completed'}</td></tr>`).join('')}
     </tbody></table></div>
