@@ -2371,7 +2371,7 @@
       <div class="small muted" style="margin-top:7px">${fmtDate(s.date)} · ${Math.max(1,Math.round(((s.finishedAt||s.startedAt)-s.startedAt)/60000))} min · ${fmtN(totalVolume(s))} kg total volume${climb.walksWithElevation&&climb.metresUp>0?' · ↑'+fmtN(climb.metresUp)+' m estimated climb':''}</div>
     </button>${expanded?`<div class="history-details">${performanceComparisonMarkup(s)}<p class="tiny muted">Use Edit beside a set to correct a logging mistake. Your other sets and sessions are untouched.</p>
     <div class="history-table-wrap"><table><thead><tr><th>Exercise</th><th>Weight</th><th>Reps / hold</th></tr></thead><tbody>
-    ${(s.steps||[]).map((x,si)=>x.type==='strength'?(x.sets||[]).map((set,i)=>set.completed?historyEditRow(s,x,si,set,i):'').join(''):`<tr><td>${esc(x.title)}</td><td colspan="2">${x.done?(x.actual?.minutes??x.minutes)+' min'+(x.id==='cardio'?', '+(x.actual?.incline??x.incline)+'% incline'+loggedTreadmillSpeed(x.actual):''):'Not completed'}</td></tr>`).join('')}
+    ${(s.steps||[]).map((x,si)=>x.type==='strength'?(x.sets||[]).map((set,i)=>set.completed?historyEditRow(s,x,si,set,i):'').join(''):`<tr><td>${esc(x.title)}</td><td colspan="2">${x.done?(x.actual?.minutes??x.minutes)+' min'+(x.id==='cardio'||x.actual?', '+(x.actual?.incline??x.incline)+'% incline'+loggedTreadmillSpeed(x.actual):''):'Not completed'}</td></tr>`).join('')}
     </tbody></table></div>
     <button class="btn danger smallbtn" style="margin-top:12px" data-action="delete-history" data-id="${esc(s.id)}">Delete this workout</button></div>`:''}`;
   }
@@ -2760,14 +2760,18 @@
       step.walkEffort=effort;save();render();return;
     }
     if(action==='done-tread'&&s&&step?.type==='tread'){
-      if(step.id==='cardio'){
-        const minuteText=$('#walk-minutes')?.value.trim(),inclineText=$('#walk-incline')?.value.trim(),speedText=$('#walk-speed')?.value.trim();
-        const minutes=Number(minuteText),incline=Number(inclineText),speedMph=speedText===''?null:Number(speedText);
-        if(!minuteText||!Number.isInteger(minutes)||minutes<1||minutes>120){toast('Enter 1–120 walking minutes');return;}
-        if(!inclineText||!Number.isFinite(incline)||incline<0||incline>15){toast('Enter a valid incline from 0–15%');return;}
-        if(speedMph!==null&&(!Number.isFinite(speedMph)||speedMph<0.3||speedMph>15)){toast('Enter treadmill speed in mph (0.3–15)');return;}
-        step.actual={minutes,incline,speedMph,effort:step.walkEffort||null};
+      const minuteText=$('#walk-minutes')?.value.trim(),inclineText=$('#walk-incline')?.value.trim(),speedText=$('#walk-speed')?.value.trim();
+      const minutes=Number(minuteText),incline=Number(inclineText),speedMph=speedText===''?null:Number(speedText);
+      if(!minuteText||!Number.isInteger(minutes)||minutes<1||minutes>120){toast('Enter 1–120 walking minutes');return;}
+      if(!inclineText||!Number.isFinite(incline)||incline<0||incline>15){toast('Enter a valid incline from 0–15%');return;}
+      if(speedMph!==null&&(!Number.isFinite(speedMph)||speedMph<0.3||speedMph>15)){toast('Enter treadmill speed in mph (0.3–15)');return;}
+      step.actual={minutes,incline,speedMph,effort:step.id==='cardio'?step.walkEffort||null:null};
+      step.incline=incline;
+      if(speedMph!==null){
+        step.speedMph=speedMph;
+        state.settings[step.id==='warmup'?'warmupSpeedMph':'cardioSpeedMph']=speedMph;
       }
+      state.settings[step.id==='warmup'?'warmupIncline':'incline']=incline;
       step.done=true;s.timer=null;save();return getStepAfter();
     }
     if(action==='prev'&&s&&s.stepIndex>0){s.stepIndex--;s.rest=null;s.timer=null;s.exerciseBreak=null;save();render();scrollTop();return;}
@@ -2793,7 +2797,7 @@
       }
       if(!confirm('Restore the automatic backup from '+new Date(copy.createdAt).toLocaleString('en-GB')+' with '+copy.data.sessions.length+' workouts? It will REPLACE current progress. Download your current backup first if needed.'))return;
       if(!createSafetyCopy('Before restoring an automatic backup')){toast('Could not protect current progress; restore cancelled');return;}
-      state=loadFromBackupState(copy.data);ensureXpMigration();editingHistory=null;expandedHistory=null;justFinishedId=null;
+      state=loadFromBackupState(copy.data);upgradeTreadmillDefaults();ensureXpMigration();editingHistory=null;expandedHistory=null;justFinishedId=null;
       save();render();toast('Automatic backup restored');return;
     }
     if(action==='download-safety-copy'){
@@ -2809,7 +2813,7 @@
       // Check the snapshot and save the current data first so this can be reversed.
       const replacement=copy.data;
       if(!Array.isArray(replacement.sessions)||!replacement.settings||!replacement.weights||!createSafetyCopy('Before restoring a recovery copy')){toast('Could not safely restore');return;}
-      state=replacement;ensureXpMigration();editingHistory=null;expandedHistory=null;save();render();toast('Safety copy restored');return;
+      state=replacement;if(state.treadmillDefaultsV28!==true){state.treadmillDefaultsV28=false;upgradeTreadmillDefaults();}ensureXpMigration();editingHistory=null;expandedHistory=null;save();render();toast('Safety copy restored');return;
     }
     if(action==='export'||action==='share-backup'){
       const data=JSON.stringify({app:'REPS',version:2,exportedAt:new Date().toISOString(),...state},null,2);
@@ -2855,11 +2859,23 @@
         exerciseNotes:obj.exerciseNotes&&typeof obj.exerciseNotes==='object'?obj.exerciseNotes:{},
         lastBackupAt:Number(obj.lastBackupAt)||0,androidAutoBackupAt:Number(obj.androidAutoBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,weighInRemindAfter:Number(obj.weighInRemindAfter)||0,
         weekScheduleOverrides:obj.weekScheduleOverrides&&typeof obj.weekScheduleOverrides==='object'&&!Array.isArray(obj.weekScheduleOverrides)?obj.weekScheduleOverrides:{},
-        missedWorkoutDays:obj.missedWorkoutDays&&typeof obj.missedWorkoutDays==='object'&&!Array.isArray(obj.missedWorkoutDays)?obj.missedWorkoutDays:{},sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
+        missedWorkoutDays:obj.missedWorkoutDays&&typeof obj.missedWorkoutDays==='object'&&!Array.isArray(obj.missedWorkoutDays)?obj.missedWorkoutDays:{},
+        treadmillDefaultsV28:obj.treadmillDefaultsV28===true,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeTreadmillDefaults();upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
   document.addEventListener('input',e=>{
     if(e.target.matches('[data-exercise-note]')){
       const id=e.target.dataset.exerciseNote;
       if(EXERCISES[id]){state.exerciseNotes[id]=e.target.value.slice(0,240);save();}
+      return;
+    }
+    if(e.target.matches('#walk-minutes, #walk-incline, #walk-speed')){
+      const step=stepData();
+      if(step?.type==='tread'){
+        step.actual={...(step.actual||{}),
+          minutes:$('#walk-minutes')?.value??step.minutes,
+          incline:$('#walk-incline')?.value??step.incline,
+          speedMph:$('#walk-speed')?.value??step.speedMph};
+        save();
+      }
       return;
     }
     const step=stepData();if(state.active&&step?.type==='strength'){if(e.target.id==='weight'){step.draftWeight=e.target.value;save();}if(e.target.id==='reps'){step.draftReps=e.target.value;save();}}});
