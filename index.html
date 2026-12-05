@@ -627,12 +627,23 @@
       localSaved=true;
       if(previous[0])try{localStorage.setItem(AUTO_BACKUP_PREFIX+'1',JSON.stringify(previous[0]));}catch{}
       if(previous[1])try{localStorage.setItem(AUTO_BACKUP_PREFIX+'2',JSON.stringify(previous[1]));}catch{}
-    }catch{}
+    }catch{
+      // Storage can fill up as history grows; keep the newest prior backup intact.
+      // Drop the oldest snapshot and retry, then the middle one only if necessary.
+      for(const slot of [2,1]){
+        try{
+          localStorage.removeItem(AUTO_BACKUP_PREFIX+slot);
+          localStorage.setItem(AUTO_BACKUP_PREFIX+'0',JSON.stringify(snapshot));
+          localSaved=true;
+          break;
+        }catch{}
+      }
+    }
     if(window.RepsAndroid&&typeof window.RepsAndroid.saveBackup==='function'){
       const dt=new Date(now),time=String(dt.getHours()).padStart(2,'0')+String(dt.getMinutes()).padStart(2,'0')+String(dt.getSeconds()).padStart(2,'0');
       const filename='reps-auto-'+localDate(dt)+'-'+time+'-'+String(now).slice(-4)+'.json';
       try{
-        androidSaved=window.RepsAndroid.saveBackup(JSON.stringify(payload,null,2),filename)===true;
+        androidSaved=!!window.RepsAndroid.saveBackup(JSON.stringify(payload,null,2),filename);
         if(androidSaved){state.androidAutoBackupAt=now;save();}
       }catch{}
     }
@@ -964,10 +975,11 @@
   function backupDue(){
     if(!state.sessions.length)return false;
     const earliest=Math.min(...state.sessions.map(s=>Number(s.finishedAt)||new Date((s.date||localDate())+'T12:00:00').getTime()).filter(Number.isFinite));
-    const last=Math.max(earliest,Number(state.lastBackupAt)||0);
+    const externalAt=Math.max(Number(state.lastBackupAt)||0,window.RepsAndroid?Number(state.androidAutoBackupAt)||0:0);
+    const last=Math.max(earliest,externalAt);
     if(Date.now()-(Number(state.backupRemindedAt)||0)<2*86400000)return false;
-    const newer=state.sessions.filter(s=>Number(s.finishedAt)>Number(state.lastBackupAt||0)).length;
-    return newer>=3||Date.now()-last>=7*86400000;
+    const newer=state.sessions.filter(s=>Number(s.finishedAt)>externalAt).length;
+    return newer>=3||(newer>0&&Date.now()-last>=7*86400000);
   }
   function backupReminder(){
     if(!backupDue())return '';
@@ -1710,7 +1722,8 @@
         <h2>Workout ${variant}</h2>
         <p class="sub">${PLANS[variant].length} exercises · ${setTotal} sets · ${state.settings.warmup+state.settings.cardio} min treadmill</p>
         <button class="btn primary big block" data-action="start" data-variant="${variant}">${icon('play')} Start Workout ${variant}</button>
-        <button class="btn ghost block quick-start-btn" data-action="start-quick" data-variant="${variant}">Short on time? Quick 30-minute workout</button>
+        <button class="btn ghost block quick-start-btn" data-action="start-quick" data-variant="${variant}">Quick 30-minute workout</button>
+        <p class="tiny muted" style="margin:7px 0 0">4 main exercises · 2 sets each · 3-min warm-up and 5-min walk. Around 30 minutes depending on rests.</p>
         <button class="text-link hero-secondary" data-nav="plan">Change exercises, sets or weights</button>
       </section>
       ${skipRescheduleMarkup(date)}
