@@ -485,6 +485,12 @@
 
     .quick-start-btn{font-size:12px;min-height:39px;margin-top:9px;border-color:#607761}
     .quick-completion-tag{font-size:11px;color:var(--accent);white-space:nowrap}
+
+    .auto-backup-list{margin-top:10px;display:grid;gap:8px}
+    .auto-backup-row{border-top:1px solid #405240;padding:9px 0;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    .auto-backup-row>div:first-child{display:grid;gap:2px}
+    .auto-backup-row strong{font-size:12px}
+    .auto-backup-row .btn{font-size:11px}
   </style>
 </head>
 <body>
@@ -494,6 +500,7 @@
   'use strict';
   const STORAGE_KEY = 'reps_gym_v1';
   const SAFETY_KEY = 'reps_gym_safety_v1';
+  const AUTO_BACKUP_PREFIX = 'reps_gym_auto_backup_v1_';
   const EXERCISES = {
     leg_press: { name:'Seated leg press', gear:'Leg press machine', hint:'Feet flat, move smoothly and avoid locking your knees.', rest:90, base:3, reps:10, weight:115, unit:'kg' },
     chest_press: { name:'Chest press', gear:'Chest press machine', hint:'Shoulder blades steady; push without bouncing.', rest:90, base:3, reps:10, weight:45, unit:'kg' },
@@ -525,8 +532,20 @@
   const DEFAULT = () => ({
     settings:{ warmup:6, cardio:15, incline:2, bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
-    planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
+    planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, androidAutoBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
   });
+  function loadFromBackupState(obj){
+    const d=DEFAULT();
+    return {
+      ...d,...obj,
+      settings:{...d.settings,...(obj.settings||{})},
+      weights:{...d.weights,...(obj.weights||{})},
+      planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},
+      sessions:Array.isArray(obj.sessions)?obj.sessions:[],
+      measurements:Array.isArray(obj.measurements)?obj.measurements:[],
+      active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null
+    };
+  }
   function load() {
     let saved;
     try { saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null'); } catch { saved=null; }
@@ -544,7 +563,7 @@
       checkins:saved.checkins&&typeof saved.checkins==='object'?saved.checkins:{},
       proteinDays:saved.proteinDays&&typeof saved.proteinDays==='object'?saved.proteinDays:{},
       exerciseNotes:saved.exerciseNotes&&typeof saved.exerciseNotes==='object'?saved.exerciseNotes:{},
-      lastBackupAt:Number(saved.lastBackupAt)||0,backupRemindedAt:Number(saved.backupRemindedAt)||0,
+      lastBackupAt:Number(saved.lastBackupAt)||0,androidAutoBackupAt:Number(saved.androidAutoBackupAt)||0,backupRemindedAt:Number(saved.backupRemindedAt)||0,
       weighInRemindAfter:Number(saved.weighInRemindAfter)||0,
       weekScheduleOverrides:saved.weekScheduleOverrides&&typeof saved.weekScheduleOverrides==='object'&&!Array.isArray(saved.weekScheduleOverrides)?saved.weekScheduleOverrides:{},
       missedWorkoutDays:saved.missedWorkoutDays&&typeof saved.missedWorkoutDays==='object'&&!Array.isArray(saved.missedWorkoutDays)?saved.missedWorkoutDays:{},
@@ -555,7 +574,7 @@
   }
   let state=load(), view='today', journeyTab='journey', planTab='A', planEditorOpen=false, expandedHistory=null, editingHistory=null, justFinishedId=null, showMeasureForm=false, chartExercise='leg_press', toastTimer;
   let timerTick=null,wakeLock=null,wakeLockPending=false;
-  function save(){ try {localStorage.setItem(STORAGE_KEY,JSON.stringify(state));} catch { toast('Could not save — storage may be full'); } }
+  function save(){ try {localStorage.setItem(STORAGE_KEY,JSON.stringify(state));return true;} catch { toast('Could not save — storage may be full');return false; } }
   function safetyCopyInfo(){
     try{
       const snap=JSON.parse(localStorage.getItem(SAFETY_KEY)||'null');
@@ -568,6 +587,57 @@
       localStorage.setItem(SAFETY_KEY,JSON.stringify(snapshot));
       return !!safetyCopyInfo();
     }catch{return false;}
+  }
+  function automaticBackupList(){
+    const rows=[];
+    for(let i=0;i<3;i++){
+      try{
+        const raw=localStorage.getItem(AUTO_BACKUP_PREFIX+i);
+        if(!raw)continue;
+        const snapshot=JSON.parse(raw);
+        if(snapshot?.app==='REPS'&&Array.isArray(snapshot.data?.sessions)&&Number(snapshot.createdAt)>0)
+          rows.push({...snapshot,slot:i});
+      }catch{}
+    }
+    return rows.sort((a,b)=>b.createdAt-a.createdAt);
+  }
+  // After a saved session: retain up to three recovery points in local device storage.
+  // The Android bridge also writes a separate JSON file to Downloads/REPS.
+  function automaticBackupAfterWorkout(){
+    const now=Date.now(),payload={app:'REPS',version:2,exportedAt:new Date(now).toISOString(),...state};
+    const snapshot={app:'REPS',createdAt:now,reason:'After completed workout',data:JSON.parse(JSON.stringify(state))};
+    const previous=automaticBackupList().slice(0,2);
+    let localSaved=false,androidSaved=false;
+    try{
+      // Write the newest first; never delete the prior recovery point if this fails.
+      localStorage.setItem(AUTO_BACKUP_PREFIX+'0',JSON.stringify(snapshot));
+      localSaved=true;
+      if(previous[0])try{localStorage.setItem(AUTO_BACKUP_PREFIX+'1',JSON.stringify(previous[0]));}catch{}
+      if(previous[1])try{localStorage.setItem(AUTO_BACKUP_PREFIX+'2',JSON.stringify(previous[1]));}catch{}
+    }catch{}
+    if(window.RepsAndroid&&typeof window.RepsAndroid.saveBackup==='function'){
+      const dt=new Date(now),time=String(dt.getHours()).padStart(2,'0')+String(dt.getMinutes()).padStart(2,'0')+String(dt.getSeconds()).padStart(2,'0');
+      const filename='reps-auto-'+localDate(dt)+'-'+time+'-'+String(now).slice(-4)+'.json';
+      try{
+        androidSaved=window.RepsAndroid.saveBackup(JSON.stringify(payload,null,2),filename)===true;
+        if(androidSaved){state.androidAutoBackupAt=now;save();}
+      }catch{}
+    }
+    return {localSaved,androidSaved};
+  }
+  function automaticBackupMarkup(){
+    const copies=automaticBackupList();
+    const android=!!window.RepsAndroid;
+    return `<div class="panel automatic-backup-panel">
+      <h3>Automatic workout backups</h3>
+      <p class="small muted">${android?'After each workout, REPS attempts to save a separate dated JSON file in Downloads/REPS.':'After each workout, REPS saves up to three restore points in this browser.'} Local restore points are on this device and are lost if you clear the app storage. They are not cloud backups.</p>
+      ${android?`<p class="tiny muted">Last Android file: ${state.androidAutoBackupAt?new Date(state.androidAutoBackupAt).toLocaleString('en-GB'):'Not yet confirmed'}. If a file cannot be saved, use Download backup manually.</p>`:''}
+      ${copies.length?`<div class="auto-backup-list">${copies.map(copy=>`<div class="auto-backup-row">
+        <div><strong>${new Date(copy.createdAt).toLocaleString('en-GB')}</strong><span class="tiny muted">${copy.data.sessions.length} saved workouts</span></div>
+        <div class="flexwrap"><button type="button" class="btn ghost smallbtn" data-action="download-auto-backup" data-backup-slot="${copy.slot}">Download</button><button type="button" class="btn ghost smallbtn" data-action="restore-auto-backup" data-backup-slot="${copy.slot}">Restore</button></div>
+      </div>`).join('')}</div>`:'<p class="small muted">Your first automatic restore point will appear after you finish a workout.</p>'}
+      <p class="tiny muted" style="margin:10px 0 0">For protection against losing or replacing your phone, keep occasional manual backups in Drive or another location.</p>
+    </div>`;
   }
   function describeBackupImport(obj,filename){
     const sessions=obj.sessions||[];
@@ -2038,7 +2108,12 @@
       if(!undoScheduleChange(s.date))delete state.missedWorkoutDays[s.date];
     }
     state.sessions.push(s);
-    save();view='history';expandedHistory=null;justFinishedId=s.id;render();scrollTop();toast('Workout saved — nice work!');}
+    const saved=save(),backup=saved?automaticBackupAfterWorkout():{localSaved:false,androidSaved:false};
+    view='history';expandedHistory=null;justFinishedId=s.id;render();scrollTop();
+    if(saved&&window.RepsAndroid&&!backup.androidSaved)toast('Workout saved. Android file backup failed — export manually in Settings.');
+    else if(saved&&!backup.localSaved&&!backup.androidSaved)toast('Workout saved. Automatic backup failed — export in Settings.');
+    else if(saved)toast('Workout saved'+(backup.androidSaved?' · Android backup created':' · local restore point created'));
+  }
   function scrollTop(){window.scrollTo({top:0,behavior:'smooth'});}
 
   function milestoneGoal(id){
@@ -2208,6 +2283,7 @@
         <div class="flexwrap"><button class="btn ghost smallbtn" data-action="download-safety-copy">Download safety copy</button><button class="btn ghost smallbtn" data-action="restore-safety-copy">Restore safety copy</button></div></div>`:
       '<p class="tiny muted" style="margin-top:10px">Before an imported backup, historical edit or deletion, REPS will store a local recovery copy.</p>'}
     </div>
+    ${automaticBackupMarkup()}
     <div class="panel"><h3>About your plan</h3><p class="small muted mb0">Monday, Wednesday and Friday are suggested gym days. Workout A/B follows your last completed session even if you train on a different day. The app remembers where you were if you leave mid-session. Your treadmill is not controlled by this app; timers are guidance only.</p></div>`;}
   function settingSwitch(label,desc,key,v){return `<div class="setting-row row"><div><strong class="small">${label}</strong><p class="tiny muted" style="margin:4px 16px 0 0">${desc}</p></div><input type="checkbox" class="toggle" role="switch" aria-label="${label}" data-setting="${key}" ${v?'checked':''}></div>`;}
   function settingNumber(label,key,value,unit,min,max,step){return `<div class="setting-row row"><div><strong class="small">${label}</strong><div class="tiny muted">${unit}</div></div><div class="field"><input type="number" aria-label="${label}" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}" inputmode="decimal"></div></div>`;}
@@ -2583,6 +2659,19 @@
     if(action==='toggle-measure'){showMeasureForm=!showMeasureForm;render();return;}
     if(action==='save-measure'){const a=$('#bodyweight').value,b=$('#waist').value;if(!a&&!b){toast('Enter a weight or waist measurement');return;}if((a&&(Number(a)<20||Number(a)>400))||(b&&(Number(b)<20||Number(b)>250))){toast('Please check the values');return;}state.measurements.push({date:localDate(),weight:a?Number(a):null,waist:b?Number(b):null});if(a)state.weighInRemindAfter=0;save();showMeasureForm=false;render();toast('Measurement saved');return;}
     if(action==='delete-history'){if(!confirm('Delete this workout permanently? A local recovery copy will be kept.'))return;if(!createSafetyCopy('Before deleting a workout')){toast('Recovery copy failed; workout not deleted');return;}state.sessions=state.sessions.filter(x=>x.id!==el.dataset.id);expandedHistory=null;editingHistory=null;save();render();return;}
+    if(action==='download-auto-backup'||action==='restore-auto-backup'){
+      const slot=Number(el.dataset.backupSlot),copy=automaticBackupList().find(c=>c.slot===slot);
+      if(!Number.isInteger(slot)||!copy)return;
+      if(action==='download-auto-backup'){
+        if(downloadBackupData({app:'REPS',version:2,exportedAt:new Date(copy.createdAt).toISOString(),...copy.data},'reps-auto-restore-'+localDate(new Date(copy.createdAt))+'-'+slot+'.json'))
+          toast('Recovery backup download started');
+        return;
+      }
+      if(!confirm('Restore the automatic backup from '+new Date(copy.createdAt).toLocaleString('en-GB')+' with '+copy.data.sessions.length+' workouts? It will REPLACE current progress. Download your current backup first if needed.'))return;
+      if(!createSafetyCopy('Before restoring an automatic backup')){toast('Could not protect current progress; restore cancelled');return;}
+      state=loadFromBackupState(copy.data);ensureXpMigration();editingHistory=null;expandedHistory=null;justFinishedId=null;
+      save();render();toast('Automatic backup restored');return;
+    }
     if(action==='download-safety-copy'){
       const copy=safetyCopyInfo();
       if(!copy){toast('No recovery copy available');return;}
@@ -2640,7 +2729,7 @@
     }
     if(el.matches('[data-weight]')){const val=el.value.trim();if(val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>1000)){toast('Please enter a valid weight');render();return;}state.weights[el.dataset.weight]=val===''?'':Number(val);save();return;}if(el.matches('#importFile')&&el.files?.length){try{const raw=await el.files[0].text(),obj=JSON.parse(raw);if(obj.app!=='REPS'||!Array.isArray(obj.sessions)||!obj.settings||!obj.weights){toast('Not a valid REPS backup');return;}if(!confirm(describeBackupImport(obj,el.files[0].name)))return;if(!createSafetyCopy('Before importing a backup')){toast('Cannot create recovery copy; import cancelled');return;}const d=DEFAULT();state={settings:{...d.settings,...Object.fromEntries(Object.entries(obj.settings).filter(([key])=>key!=='comeback'))},weights:{...d.weights,...obj.weights},planned:obj.planned&&typeof obj.planned==='object'?obj.planned:{},milestones:obj.milestones&&typeof obj.milestones==='object'?obj.milestones:{},comparisonProfile:obj.comparisonProfile&&typeof obj.comparisonProfile==='object'?{...d.comparisonProfile,...obj.comparisonProfile}:d.comparisonProfile,xpMigration:obj.xpMigration&&Number.isFinite(Number(obj.xpMigration.cutoff))&&Number.isFinite(Number(obj.xpMigration.xp))?{cutoff:Number(obj.xpMigration.cutoff),xp:Math.max(0,Number(obj.xpMigration.xp))}:null,planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},threeSetDefaultsApplied:obj.threeSetDefaultsApplied===true,checkins:obj.checkins&&typeof obj.checkins==='object'?obj.checkins:{},proteinDays:obj.proteinDays&&typeof obj.proteinDays==='object'?obj.proteinDays:{},
         exerciseNotes:obj.exerciseNotes&&typeof obj.exerciseNotes==='object'?obj.exerciseNotes:{},
-        lastBackupAt:Number(obj.lastBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,weighInRemindAfter:Number(obj.weighInRemindAfter)||0,
+        lastBackupAt:Number(obj.lastBackupAt)||0,androidAutoBackupAt:Number(obj.androidAutoBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,weighInRemindAfter:Number(obj.weighInRemindAfter)||0,
         weekScheduleOverrides:obj.weekScheduleOverrides&&typeof obj.weekScheduleOverrides==='object'&&!Array.isArray(obj.weekScheduleOverrides)?obj.weekScheduleOverrides:{},
         missedWorkoutDays:obj.missedWorkoutDays&&typeof obj.missedWorkoutDays==='object'&&!Array.isArray(obj.missedWorkoutDays)?obj.missedWorkoutDays:{},sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
   document.addEventListener('input',e=>{
