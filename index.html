@@ -1746,7 +1746,7 @@
       <details class="disclosure"><summary>See Workout ${variant} exercise order <span>${PLANS[variant].length+2} steps</span></summary>${planList(variant,true)}</details>
       ${last?`<p class="footertext">Last workout: ${fmtDate(last.date)} · Workout ${esc(last.variant)}. Your history stays saved on this device.</p>`:`<p class="footertext">Your starting weights are suggestions. Start comfortably, then build up as you recover.</p>`}`;
   }
-  function planList(v,showCard=false){let ids=PLANS[v], items=[{type:'tread',name:'Treadmill warm-up',meta:`${state.settings.warmup} min · easy pace`,dose:'START'}];items.push(...ids.map(id=>({type:'strength',id,name:EXERCISES[id].name,meta:EXERCISES[id].gear,dose:exerciseDose(id,v),rest:`${restSeconds(id)}s rest`})));items.push({type:'tread',name:'Incline treadmill walk',meta:`${state.settings.cardio} min · ${state.settings.incline}% incline`,dose:'FINISH'});const inner=items.map((x,i)=>`<div class="exercise-item"><div class="ex-number">${String(i+1).padStart(2,'0')}</div><div class="main"><strong>${esc(x.name)}</strong><span>${esc(x.meta)}</span></div><div class="dose">${x.dose}<small>${x.rest||''}</small></div></div>`).join('');return showCard?`<div class="panel">${inner}</div>`:inner;}
+  function planList(v,showCard=false){let ids=PLANS[v], items=[{type:'tread',name:'Treadmill warm-up',meta:`${state.settings.warmup} min · ${fmtN(state.settings.warmupSpeedMph)} mph · ${fmtN(state.settings.warmupIncline)}% incline`,dose:'START'}];items.push(...ids.map(id=>({type:'strength',id,name:EXERCISES[id].name,meta:EXERCISES[id].gear,dose:exerciseDose(id,v),rest:`${restSeconds(id)}s rest`})));items.push({type:'tread',name:'Incline treadmill walk',meta:`${state.settings.cardio} min · ${fmtN(state.settings.cardioSpeedMph)} mph · ${fmtN(state.settings.incline)}% incline`,dose:'FINISH'});const inner=items.map((x,i)=>`<div class="exercise-item"><div class="ex-number">${String(i+1).padStart(2,'0')}</div><div class="main"><strong>${esc(x.name)}</strong><span>${esc(x.meta)}</span></div><div class="dose">${x.dose}<small>${x.rest||''}</small></div></div>`).join('');return showCard?`<div class="panel">${inner}</div>`:inner;}
   function targetsMarkup(variant){
     return `<div class="panel">
       <p class="small muted" style="margin:0 0 13px">Set weights, sets and rep targets for Workout ${variant}. Planks are logged in seconds, and dumbbell weights are per hand.</p>
@@ -1919,7 +1919,8 @@
     state.settings.warmupSpeedMph=latestTreadmillField('warmup','speedMph')??2.5;
     state.settings.warmupIncline=latestTreadmillField('warmup','incline')??15;
     state.settings.cardioSpeedMph=latestTreadmillField('cardio','speedMph')??2.5;
-    state.settings.incline=latestTreadmillField('cardio','incline')??15;
+    // Earlier logs may reflect the old app's 2% default; requested baseline is 15%.
+    state.settings.incline=15;
     state.treadmillDefaultsV28=true;
     return true;
   }
@@ -2161,6 +2162,7 @@
     const t=state.active.timer?.stepId===step.id?state.active.timer:null;
     const left=t?remaining(t):step.minutes*60;
     const walk=step.id==='cardio';
+    const speedValue=treadmillSpeedInput(step.actual)||fmtN(step.speedMph??treadmillPlan(step.id).speedMph);
     const timerFinished=!!t&&left<=0;
     return `<div class="grid2 tread-stats"><div class="stat"><div class="label">Duration</div><div class="num" style="font-size:25px">${step.minutes} <span style="font-size:12px">min</span></div></div><div class="stat"><div class="label">Incline</div><div class="num" style="font-size:25px">${step.incline}%</div></div></div>
       <div class="timerpanel treadmill-timer">
@@ -2172,14 +2174,16 @@
         </div>
         <p class="tread-hint">Enter the mph shown on your treadmill. REPS times your walk; it doesn't control the machine.</p>
       </div>
-      ${walk?`<div class="panel tread-log">
-        <h3>Log your actual walk</h3><div class="checkin-grid">
+      <div class="panel tread-log">
+        <h3>${walk?'Log your actual walk':'Log your warm-up'}</h3><div class="checkin-grid">
           <div class="field"><label for="walk-minutes">Minutes</label><input id="walk-minutes" type="number" min="1" max="120" step="1" inputmode="numeric" value="${esc(step.actual?.minutes??step.minutes)}"></div>
           <div class="field"><label for="walk-incline">Incline %</label><input id="walk-incline" type="number" min="0" max="15" step="0.5" inputmode="decimal" value="${esc(step.actual?.incline??step.incline)}"></div>
-          <div class="field"><label for="walk-speed">Speed (mph)</label><input id="walk-speed" type="number" min="0.3" max="15" step="0.1" inputmode="decimal" placeholder="e.g. 2.5" value="${esc(treadmillSpeedInput(step.actual))}"></div>
-        </div><p class="small muted" style="margin:0">How did the walk feel? (Optional)</p>
-        <div class="effort-buttons">${[['easy','Easy'],['good','Good'],['hard','Hard']].map(([key,label])=>`<button data-action="walk-effort" data-effort="${key}" class="${step.walkEffort===key?'chosen':''}">${label}</button>`).join('')}</div>
-      </div>`:''}
+          <div class="field"><label for="walk-speed">Speed (mph)</label><input id="walk-speed" type="number" min="0.3" max="15" step="0.1" inputmode="decimal" placeholder="e.g. 2.5" value="${esc(speedValue)}"></div>
+        </div><p class="tiny muted" style="margin:0 0 8px">Pre-filled from your saved ${walk?'finishing walk':'warm-up'} settings. Changes are remembered for next time.</p>
+        ${walk?`<p class="small muted" style="margin:0">How did the walk feel? (Optional)</p>
+        <div class="effort-buttons">${[['easy','Easy'],['good','Good'],['hard','Hard']].map(([key,label])=>`<button data-action="walk-effort" data-effort="${key}" class="${step.walkEffort===key?'chosen':''}">${label}</button>`).join('')}</div>`:''}
+      </div>
+      </div>
       <button class="btn ${timerFinished?'primary':'ghost'} block tread-complete" data-action="done-tread">${icon('check')} <span>Mark complete &amp; continue</span></button>`;
   }
   function beep(){if(!state.settings.sound)return;try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const c=new A(),o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=770;g.gain.setValueAtTime(0.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.12,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.3);o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+.31);setTimeout(()=>c.close(),600);}catch{}try{navigator.vibrate?.([100,80,100]);}catch{}}
@@ -2375,9 +2379,15 @@
     ${settingNumber('Rest between sets · larger lifts','bigRest',state.settings.bigRest,'seconds',30,300,15)}
     ${settingNumber('Rest between sets · smaller lifts','smallRest',state.settings.smallRest,'seconds',30,300,15)}
     <p class="tiny muted" style="margin:7px 0 12px">Between exercises: a separate 60-second break starts automatically after your final set. Pause it, add 30 seconds, or tap Ready now.</p>
-    ${settingNumber('Warm-up treadmill','warmup',state.settings.warmup,'minutes',3,20,1)}
-    ${settingNumber('Cardio treadmill','cardio',state.settings.cardio,'minutes',5,45,1)}
+    <p class="small" style="margin:10px 0 4px"><strong>Warm-up treadmill</strong></p>
+    ${settingNumber('Warm-up duration','warmup',state.settings.warmup,'minutes',3,20,1)}
+    ${settingNumber('Warm-up speed','warmupSpeedMph',state.settings.warmupSpeedMph,'mph',0.3,15,.1)}
+    ${settingNumber('Warm-up incline','warmupIncline',state.settings.warmupIncline,'%',0,15,.5)}
+    <p class="small" style="margin:14px 0 4px"><strong>Finishing treadmill walk</strong></p>
+    ${settingNumber('Cardio duration','cardio',state.settings.cardio,'minutes',5,45,1)}
+    ${settingNumber('Cardio speed','cardioSpeedMph',state.settings.cardioSpeedMph,'mph',0.3,15,.1)}
     ${settingNumber('Cardio incline','incline',state.settings.incline,'%',0,15,.5)}
+    <p class="tiny muted" style="margin-top:5px">Starting values for both treadmill stages. Each completed log remembers the speed and incline for the next session. Edit these defaults whenever you like.</p>
     ${settingSwitch('Timer sound and vibration','Hear / feel when a rest finishes (where supported).','sound',state.settings.sound)}
     ${settingSwitch('Keep screen awake during workouts','Keeps your display awake while an active workout is open, if your device supports it.','keepAwake',!!state.settings.keepAwake)}
     <div class="setting-row row"><div><strong class="small">Optional rest notifications</strong>
