@@ -543,15 +543,16 @@
     db_shoulder_press:{weight:15,reps:10},plank:{weight:0,reps:45}
   };
   const DEFAULT = () => ({
-    settings:{ warmup:6, cardio:15, incline:2, bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
+    settings:{ warmup:6, warmupSpeedMph:2.5, warmupIncline:15, cardio:15, cardioSpeedMph:2.5, incline:15, bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
-    planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, androidAutoBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
+    treadmillDefaultsV28:true, planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, androidAutoBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
   });
   function loadFromBackupState(obj){
     const d=DEFAULT();
     return {
       ...d,...obj,
       settings:{...d.settings,...(obj.settings||{})},
+      treadmillDefaultsV28:obj.treadmillDefaultsV28===true,
       weights:{...d.weights,...(obj.weights||{})},
       planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},
       sessions:Array.isArray(obj.sessions)?obj.sessions:[],
@@ -566,6 +567,7 @@
     if(!saved || typeof saved!=='object')return d;
     return {
       settings:{...d.settings,...Object.fromEntries(Object.entries(saved.settings||{}).filter(([key])=>key!=='comeback'))},
+      treadmillDefaultsV28:saved.treadmillDefaultsV28===true,
       weights:{...d.weights,...(saved.weights||{})},
       planned:saved.planned&&typeof saved.planned==='object'?saved.planned:{},
       milestones:saved.milestones&&typeof saved.milestones==='object'?saved.milestones:{},
@@ -1893,8 +1895,44 @@
       <details class="disclosure"><summary>Weekly schedule</summary><div class="panel"><div class="stack">${days.map(x=>`<div class="weekday ${localDate(x.date)===localDate()?'today':''}"><div class="day">${x.date.toLocaleDateString('en-GB',{weekday:'short'})}</div><div class="${x.variant||x.exception||x.unlogged?'work':'off'}">${esc(scheduledDayDescription(x))}</div></div>`).join('')}</div></div></details>
       <p class="footertext">Changes here apply to future workouts. During a workout, use the +/− controls on the exercise to adjust its sets immediately.</p>`;
   }
+  // Preserve logged treadmill settings from older app versions, without
+  // misreading their legacy speed field (km/h) as mph.
+  function latestTreadmillField(id,field){
+    const sessions=state.sessions.filter(s=>s?.finishedAt).slice().sort((a,b)=>Number(b.finishedAt)-Number(a.finishedAt));
+    for(const session of sessions){
+      const step=(session.steps||[]).find(x=>x.type==='tread'&&x.id===id&&x.done&&x.actual);
+      if(!step)continue;
+      const actual=step.actual;
+      let raw;
+      if(field==='speedMph'){
+        if(actual.speedMph!==undefined&&actual.speedMph!==null&&String(actual.speedMph).trim()!=='')raw=Number(actual.speedMph);
+        else if(actual.speed!==undefined&&actual.speed!==null&&String(actual.speed).trim()!=='')raw=Number(actual.speed)/1.609344;
+      }else raw=actual.incline===undefined||actual.incline===null||String(actual.incline).trim()===''?null:Number(actual.incline);
+      if(raw!==null&&raw!==undefined&&Number.isFinite(raw)&&
+         (field==='speedMph'?raw>=0.3&&raw<=15:raw>=0&&raw<=15))
+        return Math.round(raw*100)/100;
+    }
+    return null;
+  }
+  function upgradeTreadmillDefaults(){
+    if(state.treadmillDefaultsV28)return false;
+    state.settings.warmupSpeedMph=latestTreadmillField('warmup','speedMph')??2.5;
+    state.settings.warmupIncline=latestTreadmillField('warmup','incline')??15;
+    state.settings.cardioSpeedMph=latestTreadmillField('cardio','speedMph')??2.5;
+    state.settings.incline=latestTreadmillField('cardio','incline')??15;
+    state.treadmillDefaultsV28=true;
+    return true;
+  }
+  function treadmillPlan(id){
+    const warmup=id==='warmup',speed=Number(state.settings[warmup?'warmupSpeedMph':'cardioSpeedMph']);
+    const incline=Number(state.settings[warmup?'warmupIncline':'incline']);
+    return {speedMph:Number.isFinite(speed)&&speed>=0.3&&speed<=15?speed:2.5,
+      incline:Number.isFinite(incline)&&incline>=0&&incline<=15?incline:15};
+  }
   function newSession(variant,mode='standard'){
-    const quick=mode==='quick',steps=[{type:'tread',id:'warmup',title:'Treadmill warm-up',minutes:quick?3:Number(state.settings.warmup),incline:0,desc:'Easy walking pace, 0–1% incline to warm your body up.',done:false,skipped:false}];
+    const quick=mode==='quick',warm=treadmillPlan('warmup'),finish=treadmillPlan('cardio');
+    const steps=[{type:'tread',id:'warmup',title:'Treadmill warm-up',minutes:quick?3:Number(state.settings.warmup),
+      incline:warm.incline,speedMph:warm.speedMph,desc:'Start at a comfortable effort. Reduce speed or incline if your usual setting feels too intense for warming up.',done:false,skipped:false}];
     const ids=quick?QUICK_LIFTS[variant]:PLANS[variant];
     for(const id of ids){
       const x=EXERCISES[id],count=quick?2:exerciseSets(id,variant),weight=timedExercise(id)?0:plannedWeight(id),reps=targetReps(id);
@@ -1902,7 +1940,8 @@
         sets:Array.from({length:count},()=>({weight:'',reps,completed:false})),
         draftWeight:weight,draftReps:reps,done:false,skipped:false});
     }
-    steps.push({type:'tread',id:'cardio',title:'Incline treadmill walk',minutes:quick?5:Number(state.settings.cardio),incline:Number(state.settings.incline),desc:'Moderate pace: breathe harder but still be able to talk. Start with 1–3% incline and adjust comfortably.',done:false,skipped:false});
+    steps.push({type:'tread',id:'cardio',title:'Incline treadmill walk',minutes:quick?5:Number(state.settings.cardio),
+      incline:finish.incline,speedMph:finish.speedMph,desc:'Walk at an effort you can sustain comfortably; adjust speed or incline to suit how you feel.',done:false,skipped:false});
     return {id:`s_${Date.now()}_${Math.floor(Math.random()*1e6)}`,date:localDate(),variant,mode:quick?'quick':'standard',targetMinutes:quick?30:null,startedAt:Date.now(),finishedAt:null,stepIndex:0,steps,rest:null,timer:null,exerciseBreak:null,partial:false};
   }
   function bestWeight(id){for(const s of state.sessions.slice().reverse()){for(const step of s.steps||[]){if(step.id===id&&step.type==='strength'){const sets=step.sets.filter(x=>x.completed&&x.weight!==''&&Number(x.weight)>=0);if(sets.length)return sets[sets.length-1].weight;}}}return state.weights[id]??'';}
@@ -2817,9 +2856,10 @@
   window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(['today','plan','coach','journey','history','settings'].includes(v)){view=v;render();}});
   document.addEventListener('visibilitychange',()=>syncWakeLock());
   if(['today','plan','coach','journey','history','settings'].includes(location.hash.slice(1)))view=location.hash.slice(1);
+  const treadmillUpgradeNeeded=upgradeTreadmillDefaults();
   const planUpgradeNeeded=upgradeThreeSetDefaults();
   const xpUpgradeNeeded=ensureXpMigration();
-  if(planUpgradeNeeded||xpUpgradeNeeded)save();
+  if(planUpgradeNeeded||xpUpgradeNeeded||treadmillUpgradeNeeded)save();
   render();timerTick=setInterval(tick,300);
   if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
   </script>
