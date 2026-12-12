@@ -540,7 +540,11 @@
     home_goblet: { name:'Dumbbell goblet squat', gear:'One dumbbell, no bench', hint:'Hold ONE dumbbell near your chest. Squat only as low as comfortable, knees tracking over toes. Keep it light after a hard leg day.', rest:60, base:2, reps:10, weight:'', unit:'kg' },
     home_row: { name:'Standing bent-over dumbbell row', gear:'Two dumbbells, no bench', hint:'Hinge slightly at the hips with a flat, supported posture and row BOTH dumbbells towards your sides. Use a lighter weight if your back fatigues. Log weight per hand.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' },
     home_floor_press: { name:'Dumbbell floor press', gear:'Two dumbbells, floor or exercise mat', hint:'Lie on your back with knees bent. Press two dumbbells with control, upper arms gently contacting the floor. Do not force a deep shoulder stretch. Log weight per hand.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' },
-    home_rdl: { name:'Standing dumbbell hip hinge', gear:'Two dumbbells, no bench', hint:'Hold the dumbbells close to your legs. With soft knees, hinge from the hips to a comfortable depth, then stand tall. Stop if you feel lower-back pain. Log weight per hand.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' }
+    home_rdl: { name:'Standing dumbbell hip hinge', gear:'Two dumbbells, no bench', hint:'Hold the dumbbells close to your legs. With soft knees, hinge from the hips to a comfortable depth, then stand tall. Stop if you feel lower-back pain. Log weight per hand.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' },
+    home_overhead_press: { name:'Standing dumbbell overhead press', gear:'Two dumbbells, no bench', hint:'Stand tall, brace your stomach and press both dumbbells upwards in a comfortable, controlled range. Keep your ribs down and avoid leaning back. Log weight per hand. If these dumbbells are too heavy, skip this exercise.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' },
+    home_hammer_curl: { name:'Dumbbell hammer curls', gear:'Two dumbbells, no bench', hint:'Keep palms facing in towards each other, elbows close to your sides and wrists neutral. Lift slowly without swinging. Enter the weight of ONE dumbbell; do the same reps on both sides.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' },
+    home_overhead_triceps: { name:'Overhead dumbbell triceps extension', gear:'One dumbbell held with both hands, no bench', hint:'Hold ONE light dumbbell securely with both hands above your head. Bend at the elbows to lower it only as far as comfortable, then extend without locking hard. Avoid if it causes shoulder or elbow discomfort. Log the weight of that one dumbbell.', rest:60, base:2, reps:10, weight:'', unit:'kg' },
+    home_lateral_raise: { name:'Dumbbell lateral raises', gear:'Two light dumbbells, no bench', hint:'Keep a soft bend in your elbows and raise both hands out to the sides to about shoulder height. No swinging or shrugging. These usually need much lighter dumbbells than presses; if yours are too heavy, skip them. Log weight per hand.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' }
   };
   const PLANS = {
     A:['leg_press','chest_press','pulldown','rdl','rear_delt','triceps','plank'],
@@ -548,7 +552,11 @@
   };
   // Four main movements, two sets each, short warm-up/finish. Normal A/B stays unchanged.
   const QUICK_LIFTS={A:['leg_press','chest_press','pulldown','rdl'],B:['leg_press','chest_press','db_row','leg_curl']};
-  const HOME_LIFTS=['home_goblet','home_row','home_floor_press','home_rdl'];
+  const HOME_PLANS={
+    arms:{name:'Arms & Shoulders',lifts:['home_overhead_press','home_hammer_curl','home_overhead_triceps','home_lateral_raise']},
+    full:{name:'Full Body',lifts:['home_goblet','home_row','home_floor_press','home_rdl']}
+  };
+  const homeStyle=()=>HOME_PLANS[state.settings.homeStyle]?state.settings.homeStyle:'arms';
   const isGymSession=s=>!!s&&['A','B'].includes(s.variant);
   const SWAPS={chest_press:'db_chest_press',db_chest_press:'chest_press',row:'db_row'};
   const MILESTONE_DEFAULTS={
@@ -557,7 +565,7 @@
     db_shoulder_press:{weight:15,reps:10},plank:{weight:0,reps:45}
   };
   const DEFAULT = () => ({
-    settings:{ warmup:6, warmupSpeedMph:2.5, warmupIncline:15, cardio:15, cardioSpeedMph:2.5, incline:15, bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
+    settings:{ warmup:6, warmupSpeedMph:2.5, warmupIncline:15, cardio:15, cardioSpeedMph:2.5, incline:15, homeStyle:'arms', bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
     treadmillDefaultsV28:true, planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, androidAutoBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
   });
@@ -1964,14 +1972,15 @@
     return {speedMph:Number.isFinite(speed)&&speed>=0.3&&speed<=15?speed:2.5,
       incline:Number.isFinite(incline)&&incline>=0&&incline<=15?incline:15};
   }
-  function newWeekendSession(){
-    const ids=HOME_LIFTS,steps=ids.map(id=>{
+  function newWeekendSession(style=homeStyle()){
+    const choice=HOME_PLANS[style]?style:'arms';
+    const ids=HOME_PLANS[choice].lifts,steps=ids.map(id=>{
       const ex=EXERCISES[id],weight=bestWeight(id);
       return {type:'strength',id,title:ex.name,targetReps:10,targetSets:2,
         sets:Array.from({length:2},()=>({weight:'',reps:10,completed:false})),
         draftWeight:weight,draftReps:10,done:false,skipped:false};
     });
-    return {id:`s_${Date.now()}_${Math.floor(Math.random()*1e6)}`,date:localDate(),variant:'HOME',mode:'home',
+    return {id:`s_${Date.now()}_${Math.floor(Math.random()*1e6)}`,date:localDate(),variant:'HOME',mode:'home',homeStyle:choice,
       targetMinutes:20,startedAt:Date.now(),finishedAt:null,stepIndex:0,steps,
       rest:null,timer:null,exerciseBreak:null,partial:false};
   }
