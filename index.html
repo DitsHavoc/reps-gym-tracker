@@ -528,7 +528,11 @@
     curls: { name:'Dumbbell bicep curls', gear:'Dumbbells (weight per hand)', hint:'Elbows still, no swinging. Choose a weight you can control.', rest:60, base:3, reps:10, weight:'', unit:'kg/hand' },
     db_shoulder_press: { name:'Dumbbell shoulder press', gear:'Dumbbells + adjustable bench (weight per hand)', hint:'Set the bench upright, brace your core and press upwards with a comfortable range. Start light and avoid arching your back.', rest:90, base:3, reps:10, weight:'', unit:'kg/hand' },
     leg_curl: { name:'Lying leg curl', gear:'Green padded lying leg curl machine', hint:'Align your knees with the machine pivot, secure the roller over your lower legs and curl smoothly without lifting your hips.', rest:60, base:3, reps:10, weight:'', unit:'kg' },
-    plank: { name:'Plank', gear:'Clear floor space or exercise mat', hint:'Rest on your forearms and toes, keep your body in a straight line and breathe steadily. Stop if your back starts to sag.', rest:60, base:2, reps:30, weight:0, unit:'sec', timed:true }
+    plank: { name:'Plank', gear:'Clear floor space or exercise mat', hint:'Rest on your forearms and toes, keep your body in a straight line and breathe steadily. Stop if your back starts to sag.', rest:60, base:2, reps:30, weight:0, unit:'sec', timed:true },
+    home_goblet: { name:'Dumbbell goblet squat', gear:'One dumbbell, no bench', hint:'Hold ONE dumbbell near your chest. Squat only as low as comfortable, knees tracking over toes. Keep it light after a hard leg day.', rest:60, base:2, reps:10, weight:'', unit:'kg' },
+    home_row: { name:'Standing bent-over dumbbell row', gear:'Two dumbbells, no bench', hint:'Hinge slightly at the hips with a flat, supported posture and row BOTH dumbbells towards your sides. Use a lighter weight if your back fatigues. Log weight per hand.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' },
+    home_floor_press: { name:'Dumbbell floor press', gear:'Two dumbbells, floor or exercise mat', hint:'Lie on your back with knees bent. Press two dumbbells with control, upper arms gently contacting the floor. Do not force a deep shoulder stretch. Log weight per hand.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' },
+    home_rdl: { name:'Standing dumbbell hip hinge', gear:'Two dumbbells, no bench', hint:'Hold the dumbbells close to your legs. With soft knees, hinge from the hips to a comfortable depth, then stand tall. Stop if you feel lower-back pain. Log weight per hand.', rest:60, base:2, reps:10, weight:'', unit:'kg/hand' }
   };
   const PLANS = {
     A:['leg_press','chest_press','pulldown','rdl','rear_delt','triceps','plank'],
@@ -536,6 +540,8 @@
   };
   // Four main movements, two sets each, short warm-up/finish. Normal A/B stays unchanged.
   const QUICK_LIFTS={A:['leg_press','chest_press','pulldown','rdl'],B:['leg_press','chest_press','db_row','leg_curl']};
+  const HOME_LIFTS=['home_goblet','home_row','home_floor_press','home_rdl'];
+  const isGymSession=s=>!!s&&['A','B'].includes(s.variant);
   const SWAPS={chest_press:'db_chest_press',db_chest_press:'chest_press',row:'db_row'};
   const MILESTONE_DEFAULTS={
     leg_press:{weight:125,reps:10},chest_press:{weight:50,reps:10},
@@ -719,7 +725,7 @@
   function nextWorkoutDate(today=new Date()){
     let d=startOfDay(today);
     for(let i=0;i<15;i++){
-      if(gymDayFor(d)&&!state.missedWorkoutDays?.[localDate(d)]&&!state.sessions.some(s=>s.finishedAt&&s.date===localDate(d)))return d;
+      if(gymDayFor(d)&&!state.missedWorkoutDays?.[localDate(d)]&&!state.sessions.some(s=>s.finishedAt&&isGymSession(s)&&s.date===localDate(d)))return d;
       d.setDate(d.getDate()+1);
     }
     return d;
@@ -755,7 +761,7 @@
     return manual!==undefined?manual:bestWeight(id);
   }
   function restSeconds(id){return EXERCISES[id].rest===90?Number(state.settings.bigRest):Number(state.settings.smallRest);}
-  function weeklySummary(){let today=startOfDay(new Date()); const mon=new Date(today.getFullYear(),today.getMonth(),today.getDate()-(today.getDay()+6)%7);const sun=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+7);return state.sessions.filter(x=>{const d=new Date(`${x.date}T12:00:00`);return d>=mon&&d<sun;}).length;}
+  function weeklySummary(){let today=startOfDay(new Date()); const mon=new Date(today.getFullYear(),today.getMonth(),today.getDate()-(today.getDay()+6)%7);const sun=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+7);return state.sessions.filter(x=>{const d=new Date(`${x.date}T12:00:00`);return x.finishedAt&&isGymSession(x)&&d>=mon&&d<sun;}).length;}
   function lastSession(){return state.sessions.slice().sort((a,b)=>(b.finishedAt||0)-(a.finishedAt||0))[0];}
   function completedCount(s){return s.steps.filter(x=>x.done||x.skipped).length;}
   function totalVolume(s){
@@ -1082,7 +1088,7 @@
     if(!session)return '';
     const x=sessionSummary(session);
     return `<div class="finished-banner"><div class="row"><span class="stepindicator">WORKOUT SAVED</span><span class="completecheck">✓</span></div>
-      <h2>${session.partial?'Workout saved.':'Session complete. Nice work!'} ${session.mode==='quick'?'<small class="quick-completion-tag">Quick 30</small>':''}</h2>
+      <h2>${session.partial?'Workout saved.':'Session complete. Nice work!'} ${session.mode==='quick'?'<small class="quick-completion-tag">Quick 30</small>':session.mode==='home'?'<small class="quick-completion-tag">Weekend dumbbells</small>':''}</h2>
       <div class="workout-summary-grid">
         <div><strong>${x.sets}</strong><span>Sets logged</span></div><div><strong>${x.duration}</strong><span>Minutes elapsed</span></div>
         <div><strong>${x.cardio}</strong><span>Cardio mins</span></div><div><strong>${fmtN(x.volume)}</strong><span>kg training volume</span></div>
@@ -1090,6 +1096,7 @@
       ${x.best?`<p class="summary-best"><strong>Heaviest logged set:</strong> ${esc(x.best.step.title)} · ${fmtN(Number(x.best.set.weight))} ${esc(EXERCISES[x.best.step.id]?.unit||'kg')} × ${esc(x.best.set.reps)} reps</p>`:''}
       ${finishedClimbMarkup(session)}
       ${performanceComparisonMarkup(session)}
+      ${session.variant==='HOME'?'<p class="small muted">Optional home workout logged. Your A/B rotation and gym XP remain unchanged. Rest and recovery still count.</p>':''}
       ${(() => {const earned=journeyLedger().find(e=>e.session.id===session.id);return earned?.xp?`<div class="journey-earned-summary"><strong>+${earned.xp} XP</strong><span>Earned towards your Training Journey</span></div>`:'';})()}
       <div class="flexwrap"><button class="btn primary" data-nav="coach">See Coach ${icon('arrow')}</button><button class="btn ghost" data-nav="journey">Training Journey</button></div></div>`;
   }
@@ -1744,7 +1751,7 @@
         <span class="coach-preview-icon">↗</span><span class="coach-preview-copy"><strong>${highlight?esc(highlight.label):'Start building momentum'}</strong><small>${highlight?esc(highlight.name)+' · '+esc(highlight.text):'Your Coach will learn from completed workouts.'}</small></span><span aria-hidden="true">›</span>
       </button>
       <details class="disclosure"><summary>See Workout ${variant} exercise order <span>${PLANS[variant].length+2} steps</span></summary>${planList(variant,true)}</details>
-      ${last?`<p class="footertext">Last workout: ${fmtDate(last.date)} · Workout ${esc(last.variant)}. Your history stays saved on this device.</p>`:`<p class="footertext">Your starting weights are suggestions. Start comfortably, then build up as you recover.</p>`}`;
+      ${last?`<p class="footertext">Last workout: ${fmtDate(last.date)} · ${last.variant==='HOME'?'Weekend dumbbells':'Workout '+esc(last.variant)}. Your history stays saved on this device.</p>`:`<p class="footertext">Your starting weights are suggestions. Start comfortably, then build up as you recover.</p>`}`;
   }
   function planList(v,showCard=false){let ids=PLANS[v], items=[{type:'tread',name:'Treadmill warm-up',meta:`${state.settings.warmup} min · ${fmtN(state.settings.warmupSpeedMph)} mph · ${fmtN(state.settings.warmupIncline)}% incline`,dose:'START'}];items.push(...ids.map(id=>({type:'strength',id,name:EXERCISES[id].name,meta:EXERCISES[id].gear,dose:exerciseDose(id,v),rest:`${restSeconds(id)}s rest`})));items.push({type:'tread',name:'Incline treadmill walk',meta:`${state.settings.cardio} min · ${fmtN(state.settings.cardioSpeedMph)} mph · ${fmtN(state.settings.incline)}% incline`,dose:'FINISH'});const inner=items.map((x,i)=>`<div class="exercise-item"><div class="ex-number">${String(i+1).padStart(2,'0')}</div><div class="main"><strong>${esc(x.name)}</strong><span>${esc(x.meta)}</span></div><div class="dose">${x.dose}<small>${x.rest||''}</small></div></div>`).join('');return showCard?`<div class="panel">${inner}</div>`:inner;}
   function targetsMarkup(variant){
@@ -1930,7 +1937,19 @@
     return {speedMph:Number.isFinite(speed)&&speed>=0.3&&speed<=15?speed:2.5,
       incline:Number.isFinite(incline)&&incline>=0&&incline<=15?incline:15};
   }
+  function newWeekendSession(){
+    const ids=HOME_LIFTS,steps=ids.map(id=>{
+      const ex=EXERCISES[id],weight=bestWeight(id);
+      return {type:'strength',id,title:ex.name,targetReps:10,targetSets:2,
+        sets:Array.from({length:2},()=>({weight:'',reps:10,completed:false})),
+        draftWeight:weight,draftReps:10,done:false,skipped:false};
+    });
+    return {id:`s_${Date.now()}_${Math.floor(Math.random()*1e6)}`,date:localDate(),variant:'HOME',mode:'home',
+      targetMinutes:20,startedAt:Date.now(),finishedAt:null,stepIndex:0,steps,
+      rest:null,timer:null,exerciseBreak:null,partial:false};
+  }
   function newSession(variant,mode='standard'){
+    if(variant==='HOME')return newWeekendSession();
     const quick=mode==='quick',warm=treadmillPlan('warmup'),finish=treadmillPlan('cardio');
     const steps=[{type:'tread',id:'warmup',title:'Treadmill warm-up',minutes:quick?3:Number(state.settings.warmup),
       incline:warm.incline,speedMph:warm.speedMph,desc:'Start at a comfortable effort. Reduce speed or incline if your usual setting feels too intense for warming up.',done:false,skipped:false}];
@@ -2012,10 +2031,11 @@
     const prior=s.steps?.[s.lastFinishedStepIndex];
     const pendingRating=prior?.type==='strength'&&prior!==step&&!prior.effort;
     return `<div class="workout-header">
-      <div class="row"><div><span class="eyebrow">WORKOUT ${esc(s.variant)} · ${s.mode==='quick'?'QUICK 30 · ':''}${fmtDate(s.date)}</span><h2>Step ${s.stepIndex+1} of ${s.steps.length} <span class="workout-header-progress">· ${progress}%</span></h2></div><button class="btn smallbtn ghost" data-action="back-plan">← Exit</button></div>
+      <div class="row"><div><span class="eyebrow">${s.variant==='HOME'?'WEEKEND DUMBBELLS':'WORKOUT '+esc(s.variant)} · ${s.mode==='quick'?'QUICK 30 · ':''}${fmtDate(s.date)}</span><h2>Step ${s.stepIndex+1} of ${s.steps.length} <span class="workout-header-progress">· ${progress}%</span></h2></div><button class="btn smallbtn ghost" data-action="back-plan">← Exit</button></div>
       <div class="progress"><div style="width:${progress}%"></div></div>
     </div>
-    ${trainedYesterday()?'<details class="training-recovery-inline"><summary>Back-to-back gym day · go easier if needed</summary><p class="tiny muted">A and B overlap on some muscles. Avoid chasing a personal best, take longer rests and shorten the session if tired or sore.</p></details>':''}
+    ${s.mode==='home'?'<div class="training-recovery-tip">Optional light session. Warm up for about 2 minutes with easy marching and arm circles. Choose a comfortable weight, not a personal best. If you trained hard yesterday or feel sore, rest instead. Do the same reps on both sides where applicable.</div>':''}
+    ${trainedYesterday()?'<details class="training-recovery-inline"><summary>Trained yesterday · keep today easy</summary><p class="tiny muted">Your muscles may still be recovering. Use a lighter load, shorten the session or take a rest day if tired or sore.</p></details>':''}
     ${switching?exerciseBreakMarkup(s.exerciseBreak,step):`<section class="focuscard lift-card">
       <div class="focus-overline"><span class="stepindicator">${step.type==='tread'?'TREADMILL':'STRENGTH'}</span><span class="small muted">${step.type==='strength'?`${setDoneCount(step)} / ${step.targetSets} sets done`:`${step.minutes} min planned`}</span></div>
       <h1>${esc(step.title)}</h1><details class="active-technique"><summary>${step.type==='strength'?'Technique tips':'Walking guidance'}</summary><p class="instruction">${esc(step.type==='strength'?EXERCISES[step.id].hint:step.desc)}</p></details>
@@ -2280,7 +2300,7 @@
   }
   function fourWeekReviewData(now=Date.now()){
     const from=now-28*86400000,mid=now-14*86400000;
-    const sessions=state.sessions.filter(s=>s.finishedAt&&Number(s.finishedAt)>=from&&Number(s.finishedAt)<=now).slice().sort((a,b)=>a.finishedAt-b.finishedAt);
+    const sessions=state.sessions.filter(s=>isGymSession(s)&&s.finishedAt&&Number(s.finishedAt)>=from&&Number(s.finishedAt)<=now).slice().sort((a,b)=>a.finishedAt-b.finishedAt);
     const first=sessions.filter(s=>s.finishedAt<mid),second=sessions.filter(s=>s.finishedAt>=mid);
     const totalSets=sessions.reduce((n,s)=>n+(s.steps||[]).filter(x=>x.type==='strength').reduce((m,x)=>m+(x.sets||[]).filter(y=>y.completed).length,0),0);
     const cardio=sessions.reduce((n,s)=>n+(s.steps||[]).filter(x=>x.id==='cardio'&&x.done).reduce((m,x)=>m+Number(x.actual?.minutes??x.minutes??0),0),0);
@@ -2367,7 +2387,7 @@
     const expanded=expandedHistory===s.id,climb=realWorldTotals([s]);
     const sets=(s.steps||[]).filter(x=>x.type==='strength').reduce((v,x)=>v+(x.sets||[]).filter(y=>y.completed).length,0);
     return `<button class="history-item" data-history="${esc(s.id)}" aria-expanded="${expanded}">
-      <div class="row"><strong>Workout ${esc(s.variant)} ${s.mode==='quick'?'<span class="tiny muted">(Quick 30)</span>':''} ${s.partial?'<span class="tiny muted">(partial)</span>':''}</strong><span class="badge">${sets} sets</span></div>
+      <div class="row"><strong>${s.variant==='HOME'?'Weekend dumbbells':'Workout '+esc(s.variant)} ${s.mode==='quick'?'<span class="tiny muted">(Quick 30)</span>':''} ${s.partial?'<span class="tiny muted">(partial)</span>':''}</strong><span class="badge">${sets} sets</span></div>
       <div class="small muted" style="margin-top:7px">${fmtDate(s.date)} · ${Math.max(1,Math.round(((s.finishedAt||s.startedAt)-s.startedAt)/60000))} min · ${fmtN(totalVolume(s))} kg total volume${climb.walksWithElevation&&climb.metresUp>0?' · ↑'+fmtN(climb.metresUp)+' m estimated climb':''}</div>
     </button>${expanded?`<div class="history-details">${performanceComparisonMarkup(s)}<p class="tiny muted">Use Edit beside a set to correct a logging mistake. Your other sets and sessions are untouched.</p>
     <div class="history-table-wrap"><table><thead><tr><th>Exercise</th><th>Weight</th><th>Reps / hold</th></tr></thead><tbody>
@@ -2413,7 +2433,7 @@
   function settingNumber(label,key,value,unit,min,max,step){return `<div class="setting-row row"><div><strong class="small">${label}</strong><div class="tiny muted">${unit}</div></div><div class="field"><input type="number" aria-label="${label}" data-setting="${key}" value="${value}" min="${min}" max="${max}" step="${step}" inputmode="decimal"></div></div>`;}
   function render(){const main=$('#app');main.innerHTML=header()+(view==='today'?todayView():view==='plan'?planView():view==='coach'?coachView():view==='journey'?journeyView():view==='history'?historyView():settingsView())+navbar();tick();syncWakeLock();}
   function startWorkout(variant,mode='standard'){
-    if(!state.active){if(!PLANS[variant])return;state.active=newSession(variant,mode);save();}
+    if(!state.active){if(!PLANS[variant]&&variant!=='HOME')return;state.active=newSession(variant,mode);save();}
     view='today';render();scrollTop();
   }
   function validDumbbellEntry(step,weight){
@@ -2664,6 +2684,10 @@
         if(validWorkoutDate(date)&&mondayStamp(date)===key)delete state.missedWorkoutDays[date];
       }
       save();render();toast('Week reset: Mon / Wed / Fri; skipped and moved markers cleared');return;
+    }
+    if(action==='start-home'){
+      if(state.active){toast('Finish your current workout first');return;}
+      return startWorkout('HOME','home');
     }
     if(action==='start-quick')return startWorkout(el.dataset.variant,'quick');
     if(action==='start')return startWorkout(el.dataset.variant);
