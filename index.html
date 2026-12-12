@@ -816,7 +816,7 @@
       daysBetween(today,new Date(s.date+'T12:00:00'))===1);
   }
   function recoveryScheduleTip(now=new Date()){
-    if(trainedYesterday(now))return 'You trained yesterday. Workout A and B share some muscles: keep today comfortable, avoid chasing a PB and shorten the session if you are sore or tired.';
+    if(trainedYesterday(now))return 'You trained yesterday. Allow time for recovery, keep activity comfortable and shorten the session or rest if you are sore or tired.';
     const next=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
     if(gymDayFor(now)&&!state.missedWorkoutDays?.[localDate(now)]&&gymDayFor(next)&&!state.missedWorkoutDays?.[localDate(next)])return 'Two gym days in a row are planned. Both count; be ready to make the second session lighter or take a recovery day if needed.';
     return '';
@@ -824,7 +824,7 @@
   function readiness(){
     const c=state.checkins?.[localDate()];
     if(c&&(c.energy<=2||c.sleep<=2||c.soreness>=4))return {state:'caution',label:'Consider an easier day',text:'You reported low energy, poor sleep or high soreness. Consider a lighter session, longer rests, or a recovery day. This is self-reported guidance, not a medical measurement.'};
-    if(trainedYesterday())return {state:'caution',label:'Back-to-back gym day',text:'You trained yesterday, and your A/B plans share some muscle groups. Consider a lighter session, no personal-best attempts and longer rests. This is a scheduling reminder, not a measurement of your recovery.'};
+    if(trainedYesterday())return {state:'caution',label:'Back-to-back training day',text:'You trained yesterday. Consider a lighter session, no personal-best attempts and longer rests if you are still recovering. This is a scheduling reminder, not a measurement of your recovery.'};
     if(!c)return {state:'unknown',label:'No check-in yet',text:'Rate your energy, soreness and sleep to make today’s advice more cautious.'};
     return {state:'normal',label:'Normal training may be fine',text:'Your check-in looks reasonable. Still adjust your workout based on how you feel while moving.'};
   }
@@ -2269,7 +2269,7 @@
     s.finishedAt=Date.now();s.partial=s.steps.some(x=>!x.done);state.active=null;
     // Logging a real workout overrides any earlier "missed" marker for that day.
     // Do this before appending the new finished session so Undo can restore a moved plan.
-    if(state.missedWorkoutDays?.[s.date]){
+    if(isGymSession(s)&&state.missedWorkoutDays?.[s.date]){
       if(!undoScheduleChange(s.date))delete state.missedWorkoutDays[s.date];
     }
     state.sessions.push(s);
