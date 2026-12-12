@@ -507,6 +507,10 @@
     .weekend-home{margin-top:14px}
     .weekend-home .row{align-items:start;gap:8px}
     .weekend-home h3{font-size:16px;margin:0;max-width:70%}
+    .weekend-home-choice{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0 5px}
+    .weekend-home-choice button{background:#1d2922;border:1px solid #465848;color:#d3e1d5;border-radius:10px;padding:10px 5px;font-size:12px;font-weight:750;min-height:42px;cursor:pointer}
+    .weekend-home-choice button.selected{background:#355035;border-color:#b6e38d;color:#f2ffd9}
+    .weekend-home-choice button:disabled{opacity:.6;cursor:default}
     .weekend-home-exercises{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}
     .weekend-home-exercises>div{display:flex;flex-direction:column;gap:3px;border:1px solid #41513f;background:#1b2a20;border-radius:9px;padding:9px;min-width:0}
     .weekend-home-exercises strong{font-size:12px;line-height:1.35}
@@ -1104,7 +1108,7 @@
     if(!session)return '';
     const x=sessionSummary(session);
     return `<div class="finished-banner"><div class="row"><span class="stepindicator">WORKOUT SAVED</span><span class="completecheck">✓</span></div>
-      <h2>${session.partial?'Workout saved.':'Session complete. Nice work!'} ${session.mode==='quick'?'<small class="quick-completion-tag">Quick 30</small>':session.mode==='home'?'<small class="quick-completion-tag">Weekend dumbbells</small>':''}</h2>
+      <h2>${session.partial?'Workout saved.':'Session complete. Nice work!'} ${session.mode==='quick'?'<small class="quick-completion-tag">Quick 30</small>':session.mode==='home'?'<small class="quick-completion-tag">Weekend · '+esc(HOME_PLANS[session.homeStyle]?.name||'Full Body')+'</small>':''}</h2>
       <div class="workout-summary-grid">
         <div><strong>${x.sets}</strong><span>Sets logged</span></div><div><strong>${x.duration}</strong><span>Minutes elapsed</span></div>
         <div><strong>${x.cardio}</strong><span>Cardio mins</span></div><div><strong>${fmtN(x.volume)}</strong><span>kg training volume</span></div>
@@ -1739,15 +1743,18 @@
   }
   function weekendHomeMarkup(){
     const today=new Date(),isWeekend=[0,6].includes(today.getDay()),done=homeSessionThisWeek(today);
-    const canStart=isWeekend&&!done&&!state.active;
+    const style=homeStyle(),plan=HOME_PLANS[style],canStart=isWeekend&&!done&&!state.active;
     return `<section class="panel weekend-home">
       <div class="row"><h3>Weekend dumbbell mini-workout</h3><span class="tiny muted">Optional · 15–20 min</span></div>
-      <p class="small muted">Just two dumbbells, no bench or gym machines. Four movements, two sets each. Warm up for 2 minutes beforehand. Keep it comfortable, particularly if you trained on Friday.</p>
-      <div class="weekend-home-exercises">
-        ${HOME_LIFTS.map(id=>`<div><strong>${esc(EXERCISES[id].name)}</strong><span class="tiny muted">2 × 10</span></div>`).join('')}
+      <p class="small muted">Choose your focus: four exercises, two sets each, using only your dumbbells. Warm up for 2 minutes first. This should be a light bonus, particularly after a Friday gym session.</p>
+      <div class="weekend-home-choice" role="group" aria-label="Weekend workout focus">
+        ${Object.entries(HOME_PLANS).map(([id,item])=>`<button type="button" class="${id===style?'selected':''}" data-action="choose-home-style" data-style="${id}" aria-pressed="${id===style}" ${state.active||done?'disabled':''}>${esc(item.name)}</button>`).join('')}
       </div>
-      <button class="btn ghost block" data-action="start-home" ${canStart?'':'disabled'}>${done?'✓ Home session logged this week':state.active?'Finish your current session first':!isWeekend?'Available Saturday or Sunday':'Start weekend dumbbells'}</button>
-      <p class="tiny muted" style="margin:10px 0 0">Enter the weight of one dumbbell (kg) when you log each exercise. The app remembers your home weights separately from gym machines. This is a bonus session; it doesn't replace Workout A/B or award gym XP. If you're sore or tired, choose a rest day instead.</p>
+      <div class="weekend-home-exercises">
+        ${plan.lifts.map(id=>`<div><strong>${esc(EXERCISES[id].name)}</strong><span class="tiny muted">2 × 10</span></div>`).join('')}
+      </div>
+      <button class="btn ghost block" data-action="start-home" ${canStart?'':'disabled'}>${done?'✓ Home session logged this week':state.active?'Finish your current session first':!isWeekend?'Available Saturday or Sunday':'Start '+esc(plan.name)}</button>
+      <p class="tiny muted" style="margin:10px 0 0">Enter the weight you actually use (kg), per hand unless the exercise uses ONE dumbbell. Home weights are saved separately from gym machines. If yours are too heavy for an exercise, skip it. One optional session weekly; no A/B rotation or gym XP changes.</p>
     </section>`;
   }
   function todayView(){
@@ -1785,7 +1792,7 @@
         <span class="coach-preview-icon">↗</span><span class="coach-preview-copy"><strong>${highlight?esc(highlight.label):'Start building momentum'}</strong><small>${highlight?esc(highlight.name)+' · '+esc(highlight.text):'Your Coach will learn from completed workouts.'}</small></span><span aria-hidden="true">›</span>
       </button>
       <details class="disclosure"><summary>See Workout ${variant} exercise order <span>${PLANS[variant].length+2} steps</span></summary>${planList(variant,true)}</details>
-      ${last?`<p class="footertext">Last workout: ${fmtDate(last.date)} · ${last.variant==='HOME'?'Weekend dumbbells':'Workout '+esc(last.variant)}. Your history stays saved on this device.</p>`:`<p class="footertext">Your starting weights are suggestions. Start comfortably, then build up as you recover.</p>`}`;
+      ${last?`<p class="footertext">Last workout: ${fmtDate(last.date)} · ${last.variant==='HOME'?'Weekend '+esc(HOME_PLANS[last.homeStyle]?.name||'Full Body'):'Workout '+esc(last.variant)}. Your history stays saved on this device.</p>`:`<p class="footertext">Your starting weights are suggestions. Start comfortably, then build up as you recover.</p>`}`;
   }
   function planList(v,showCard=false){let ids=PLANS[v], items=[{type:'tread',name:'Treadmill warm-up',meta:`${state.settings.warmup} min · ${fmtN(state.settings.warmupSpeedMph)} mph · ${fmtN(state.settings.warmupIncline)}% incline`,dose:'START'}];items.push(...ids.map(id=>({type:'strength',id,name:EXERCISES[id].name,meta:EXERCISES[id].gear,dose:exerciseDose(id,v),rest:`${restSeconds(id)}s rest`})));items.push({type:'tread',name:'Incline treadmill walk',meta:`${state.settings.cardio} min · ${fmtN(state.settings.cardioSpeedMph)} mph · ${fmtN(state.settings.incline)}% incline`,dose:'FINISH'});const inner=items.map((x,i)=>`<div class="exercise-item"><div class="ex-number">${String(i+1).padStart(2,'0')}</div><div class="main"><strong>${esc(x.name)}</strong><span>${esc(x.meta)}</span></div><div class="dose">${x.dose}<small>${x.rest||''}</small></div></div>`).join('');return showCard?`<div class="panel">${inner}</div>`:inner;}
   function targetsMarkup(variant){
@@ -2067,7 +2074,7 @@
     const prior=s.steps?.[s.lastFinishedStepIndex];
     const pendingRating=prior?.type==='strength'&&prior!==step&&!prior.effort;
     return `<div class="workout-header">
-      <div class="row"><div><span class="eyebrow">${s.variant==='HOME'?'WEEKEND DUMBBELLS':'WORKOUT '+esc(s.variant)} · ${s.mode==='quick'?'QUICK 30 · ':''}${fmtDate(s.date)}</span><h2>Step ${s.stepIndex+1} of ${s.steps.length} <span class="workout-header-progress">· ${progress}%</span></h2></div><button class="btn smallbtn ghost" data-action="back-plan">← Exit</button></div>
+      <div class="row"><div><span class="eyebrow">${s.variant==='HOME'?'WEEKEND · '+esc(HOME_PLANS[s.homeStyle]?.name||'Full Body'):'WORKOUT '+esc(s.variant)} · ${s.mode==='quick'?'QUICK 30 · ':''}${fmtDate(s.date)}</span><h2>Step ${s.stepIndex+1} of ${s.steps.length} <span class="workout-header-progress">· ${progress}%</span></h2></div><button class="btn smallbtn ghost" data-action="back-plan">← Exit</button></div>
       <div class="progress"><div style="width:${progress}%"></div></div>
     </div>
     ${s.mode==='home'?'<div class="training-recovery-tip">Optional light session. Warm up for about 2 minutes with easy marching and arm circles. Choose a comfortable weight, not a personal best. If you trained hard yesterday or feel sore, rest instead. Do the same reps on both sides where applicable.</div>':''}
@@ -2423,7 +2430,7 @@
     const expanded=expandedHistory===s.id,climb=realWorldTotals([s]);
     const sets=(s.steps||[]).filter(x=>x.type==='strength').reduce((v,x)=>v+(x.sets||[]).filter(y=>y.completed).length,0);
     return `<button class="history-item" data-history="${esc(s.id)}" aria-expanded="${expanded}">
-      <div class="row"><strong>${s.variant==='HOME'?'Weekend dumbbells':'Workout '+esc(s.variant)} ${s.mode==='quick'?'<span class="tiny muted">(Quick 30)</span>':''} ${s.partial?'<span class="tiny muted">(partial)</span>':''}</strong><span class="badge">${sets} sets</span></div>
+      <div class="row"><strong>${s.variant==='HOME'?'Weekend · '+esc(HOME_PLANS[s.homeStyle]?.name||'Full Body'):'Workout '+esc(s.variant)} ${s.mode==='quick'?'<span class="tiny muted">(Quick 30)</span>':''} ${s.partial?'<span class="tiny muted">(partial)</span>':''}</strong><span class="badge">${sets} sets</span></div>
       <div class="small muted" style="margin-top:7px">${fmtDate(s.date)} · ${Math.max(1,Math.round(((s.finishedAt||s.startedAt)-s.startedAt)/60000))} min · ${fmtN(totalVolume(s))} kg total volume${climb.walksWithElevation&&climb.metresUp>0?' · ↑'+fmtN(climb.metresUp)+' m estimated climb':''}</div>
     </button>${expanded?`<div class="history-details">${performanceComparisonMarkup(s)}<p class="tiny muted">Use Edit beside a set to correct a logging mistake. Your other sets and sessions are untouched.</p>
     <div class="history-table-wrap"><table><thead><tr><th>Exercise</th><th>Weight</th><th>Reps / hold</th></tr></thead><tbody>
@@ -2720,6 +2727,12 @@
         if(validWorkoutDate(date)&&mondayStamp(date)===key)delete state.missedWorkoutDays[date];
       }
       save();render();toast('Week reset: Mon / Wed / Fri; skipped and moved markers cleared');return;
+    }
+    if(action==='choose-home-style'){
+      const style=el.dataset.style;
+      if(!HOME_PLANS[style]||state.active||homeSessionThisWeek())return;
+      state.settings.homeStyle=style;
+      save();render();toast('Weekend plan: '+HOME_PLANS[style].name);return;
     }
     if(action==='start-home'){
       if(state.active){toast('Finish your current workout first');return;}
