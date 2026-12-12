@@ -504,6 +504,14 @@
     .comparison-status.same{color:#ccd9ce}
     .comparison-status.adjusted,.comparison-status.different{color:#dec791}
     .comparison-status.baseline{color:#a3c9de}
+    .weekend-home{margin-top:14px}
+    .weekend-home .row{align-items:start;gap:8px}
+    .weekend-home h3{font-size:16px;margin:0;max-width:70%}
+    .weekend-home-exercises{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}
+    .weekend-home-exercises>div{display:flex;flex-direction:column;gap:3px;border:1px solid #41513f;background:#1b2a20;border-radius:9px;padding:9px;min-width:0}
+    .weekend-home-exercises strong{font-size:12px;line-height:1.35}
+    .weekend-home [data-action="start-home"]{min-height:42px}
+    .weekend-home [data-action="start-home"]:disabled{opacity:.57;cursor:default}
   </style>
 </head>
 <body>
@@ -1717,6 +1725,23 @@
     if(item.variant)return 'Planned Workout '+item.variant;
     return 'Rest / walking';
   }
+  function homeSessionThisWeek(now=new Date()){
+    const mon=mondayStamp(now);
+    return state.sessions.find(s=>s.finishedAt&&s.variant==='HOME'&&mondayStamp(s.date)===mon)||null;
+  }
+  function weekendHomeMarkup(){
+    const today=new Date(),isWeekend=[0,6].includes(today.getDay()),done=homeSessionThisWeek(today);
+    const canStart=isWeekend&&!done&&!state.active;
+    return `<section class="panel weekend-home">
+      <div class="row"><h3>Weekend dumbbell mini-workout</h3><span class="tiny muted">Optional · 15–20 min</span></div>
+      <p class="small muted">Just two dumbbells, no bench or gym machines. Four movements, two sets each. Warm up for 2 minutes beforehand. Keep it comfortable, particularly if you trained on Friday.</p>
+      <div class="weekend-home-exercises">
+        ${HOME_LIFTS.map(id=>`<div><strong>${esc(EXERCISES[id].name)}</strong><span class="tiny muted">2 × 10</span></div>`).join('')}
+      </div>
+      <button class="btn ghost block" data-action="start-home" ${canStart?'':'disabled'}>${done?'✓ Home session logged this week':state.active?'Finish your current session first':!isWeekend?'Available Saturday or Sunday':'Start weekend dumbbells'}</button>
+      <p class="tiny muted" style="margin:10px 0 0">Enter the weight of one dumbbell (kg) when you log each exercise. The app remembers your home weights separately from gym machines. This is a bonus session; it doesn't replace Workout A/B or award gym XP. If you're sore or tired, choose a rest day instead.</p>
+    </section>`;
+  }
   function todayView(){
     if(state.active)return liveView();
     const date=nextWorkoutDate(),variant=nextWorkoutVariant(),now=new Date();
@@ -1735,6 +1760,7 @@
         <p class="tiny muted" style="margin:7px 0 0">4 main exercises · 2 sets each · 3-min warm-up and 5-min walk. Around 30 minutes depending on rests.</p>
         <button class="text-link hero-secondary" data-nav="plan">Change exercises, sets or weights</button>
       </section>
+      ${[0,6].includes(now.getDay())?weekendHomeMarkup():''}
       ${skipRescheduleMarkup(date)}
       ${scheduleChangeSummary(now)}
       ${todayRecoveryMarkup(now)}
@@ -1892,9 +1918,10 @@
       <div class="switcher" role="group" aria-label="Choose workout"><button class="${planTab==='A'?'active':''}" data-plan="A">Workout A</button><button class="${planTab==='B'?'active':''}" data-plan="B">Workout B</button></div>
       <section class="plan-start">
         <div><span class="stepindicator">${PLANS[planTab].length} EXERCISES · ${planSetsTotal} SETS</span><h2>Workout ${planTab}</h2><p class="small muted mb0">Warm-up → strength → incline walk</p></div>
-        <button class="btn primary big block" data-action="start" data-variant="${planTab}">${icon('play')} ${state.active?'Resume Workout '+state.active.variant:'Start Workout '+planTab}</button>
+        <button class="btn primary big block" data-action="start" data-variant="${planTab}">${icon('play')} ${state.active?'Resume '+(state.active.variant==='HOME'?'Weekend dumbbells':'Workout '+state.active.variant):'Start Workout '+planTab}</button>
         ${!state.active?`<button class="btn ghost block quick-start-btn" data-action="start-quick" data-variant="${planTab}">Quick 30-minute Workout ${planTab}</button>`:''}
       </section>
+      ${weekendHomeMarkup()}
       ${weekScheduleMarkup()}
       <button class="edit-toggle" data-action="toggle-plan-editor" aria-expanded="${planEditorOpen}" aria-controls="plan-editor-panel"><span><strong>Sets, weights & reps</strong><small>Tap to ${planEditorOpen?'hide':'edit'} your workout targets</small></span><span aria-hidden="true">${planEditorOpen?'−':'+'}</span></button>
       ${planEditorOpen?`<div id="plan-editor-panel">${targetsMarkup(planTab)}</div>`:''}
@@ -2687,6 +2714,8 @@
     }
     if(action==='start-home'){
       if(state.active){toast('Finish your current workout first');return;}
+      if(![0,6].includes(new Date().getDay())){toast('Weekend dumbbells are available on Saturday and Sunday');return;}
+      if(homeSessionThisWeek()){toast('Home workout already logged this week — recovery counts too');return;}
       return startWorkout('HOME','home');
     }
     if(action==='start-quick')return startWorkout(el.dataset.variant,'quick');
