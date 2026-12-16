@@ -2338,8 +2338,9 @@
   function toggleClock(kind){const t=state.active?.[kind];if(!t)return;if(t.paused){t.paused=false;t.until=Date.now()+t.left*1000;}else{t.left=remaining(t);t.paused=true;}save();render();}
   function getStepAfter(withExerciseBreak=false){
     const s=state.active;if(!s)return;
-    const from=stepData(),n=s.stepIndex+1;
-    if(n>=s.steps.length){finishWorkout();return;}
+    const from=stepData();
+    const n=s.steps.findIndex((step,i)=>i>s.stepIndex&&!step.done&&!step.skipped);
+    if(n<0){finishWorkout();return;}
     const to=s.steps[n];
     if(withExerciseBreak&&from?.type==='strength'&&from.done)s.lastFinishedStepIndex=s.stepIndex;
     s.stepIndex=n;s.rest=null;s.timer=null;
@@ -2578,6 +2579,38 @@
   }
   function readSetInput(weightSelector='#weight',repsSelector='#reps'){const step=stepData();if(!step)return null;const weightEl=$(weightSelector),repsEl=$(repsSelector);if(!weightEl||!repsEl)return null;const weight=weightEl.value.trim(),reps=repsEl.value.trim();if(weight===''||!Number.isFinite(Number(weight))||Number(weight)<0||Number(weight)>1000){toast('Enter a valid weight (0 is fine for bodyweight)');weightEl.focus();return null;}if(!Number.isInteger(Number(reps))||Number(reps)<1||Number(reps)>(timedExercise(step.id)?300:100)){toast(timedExercise(step.id)?'Enter a hold from 1–300 seconds':'Enter a valid repetition count');repsEl.focus();return null;}return{weight:Number(weight),reps:Number(reps)};}
   function handleAction(action,el){let s=state.active,step=stepData();
+    if(action==='log-extra-exercise'){
+      const session=el.dataset.session==='active'?state.active:state.sessions.find(x=>x.id===el.dataset.session&&x.finishedAt);
+      const id=$('#extra-id')?.value,weightText=$('#extra-weight')?.value.trim(),setsText=$('#extra-sets')?.value.trim(),repsText=$('#extra-reps')?.value.trim();
+      const weight=Number(weightText),sets=Number(setsText),reps=Number(repsText);
+      if(!isGymSession(session)||!EXTRA_GYM_EXERCISES.includes(id)||
+        (session.steps||[]).some(x=>x.type==='strength'&&x.id===id)){
+        toast('Choose a new exercise for this workout');return;
+      }
+      if(!weightText||!setsText||!repsText||!Number.isFinite(weight)||weight<=0||weight>1000||
+        !Number.isInteger(sets)||sets<1||sets>6||!Number.isInteger(reps)||reps<1||reps>100){
+        toast('Enter a valid weight, 1–6 sets and 1–100 reps');return;
+      }
+      if(EXERCISES[id].unit==='kg/hand'&&weight>30&&!confirm(fmtN(weight)+' kg is the weight of ONE dumbbell, not both combined. Continue?'))return;
+      const includeFuture=$('#extra-future')?.checked===true;
+      if(session.finishedAt&&!createSafetyCopy('Before adding an exercise to a finished workout')){
+        toast('Could not protect your history — addition cancelled');return;
+      }
+      if(!appendCompletedExercise(session,id,weight,reps,sets,includeFuture)){
+        toast('Could not add that exercise');return;
+      }
+      const saved=save();
+      if(session.finishedAt&&saved)automaticBackupAfterWorkout();
+      if(session.finishedAt){expandedHistory=session.id;editingHistory=null;justFinishedId=null;}
+      render();toast(EXERCISES[id].name+' recorded · '+sets+' × '+reps+(includeFuture?' · added to future Workout '+session.variant:''));return;
+    }
+    if(action==='remove-plan-extra'){
+      const variant=el.dataset.variant,id=el.dataset.id;
+      if(!PLANS[variant]||!Array.isArray(state.extraPlanExercises?.[variant])||
+        !state.extraPlanExercises[variant].includes(id))return;
+      state.extraPlanExercises[variant]=state.extraPlanExercises[variant].filter(x=>x!==id);
+      save();render();toast('Removed from future Workout '+variant+'; logged sessions are unchanged');return;
+    }
     if(action==='open-fun-stats'){
       journeyTab='numbers';view='journey';render();scrollTop();return;
     }
@@ -2975,7 +3008,16 @@
     }
   }
   document.addEventListener('click',e=>{const n=e.target.closest('[data-nav]');if(n){e.preventDefault();if(view==='today'&&state.active&&n.dataset.nav!=='today'){for(const kind of ['rest','timer','exerciseBreak']){const t=state.active[kind];if(t&&!t.paused){t.left=remaining(t);t.paused=true;}}save();}view=n.dataset.nav;if(view!=='history')justFinishedId=null;render();scrollTop();return;}const p=e.target.closest('[data-plan]');if(p){planTab=p.dataset.plan;render();return;}const h=e.target.closest('[data-history]');if(h){expandedHistory=expandedHistory===h.dataset.history?null:h.dataset.history;editingHistory=null;render();return;}const a=e.target.closest('[data-action]');if(a){handleAction(a.dataset.action,a);return;}});
-  document.addEventListener('change',async e=>{const el=e.target;if(el.matches('#progress-exercise')){
+  document.addEventListener('change',async e=>{const el=e.target;
+    if(el.matches('#extra-id')){
+      const id=el.value;
+      if(!EXTRA_GYM_EXERCISES.includes(id))return;
+      const weight=$('#extra-weight'),reps=$('#extra-reps');
+      if(weight)weight.value=String(plannedWeight(id)??'');
+      if(reps)reps.value=String(id==='pec_fly'?12:targetReps(id));
+      return;
+    }
+    if(el.matches('#progress-exercise')){
     if(EXERCISES[el.value]){chartExercise=el.value;render();}return;
   }if(el.matches('[data-setting]')){const key=el.dataset.setting;const isBool=el.type==='checkbox';let value=isBool?el.checked:Number(el.value);if(!isBool){const min=Number(el.min),max=Number(el.max);if(!Number.isFinite(value))value=state.settings[key];value=Math.min(max,Math.max(min,value));}state.settings[key]=value;save();render();toast('Settings saved');return;}if(el.matches('[data-plan-sets]')){
       const id=el.dataset.planSets,variant=el.dataset.variant;
