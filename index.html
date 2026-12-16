@@ -504,6 +504,15 @@
     .comparison-status.same{color:#ccd9ce}
     .comparison-status.adjusted,.comparison-status.different{color:#dec791}
     .comparison-status.baseline{color:#a3c9de}
+    .extra-exercise-panel{margin-top:14px}
+    .extra-exercise-panel>.panel{margin:10px 0}
+    .extra-exercise-inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+    .extra-exercise-inputs .field{min-width:0}
+    .extra-exercise-inputs label{font-size:11px}
+    .extra-exercise-inputs input{width:100%;min-width:0}
+    .extra-future{display:flex;align-items:flex-start;gap:9px;margin:14px 0;font-size:12px;line-height:1.45}
+    .extra-future input{flex-shrink:0;margin-top:2px}
+    .extra-plan-remove{padding:8px 0;border-top:1px solid #425342;gap:12px;flex-wrap:wrap}
     .weekend-home{margin-top:14px}
     .weekend-home .row{align-items:start;gap:8px}
     .weekend-home h3{font-size:16px;margin:0;max-width:70%}
@@ -1818,6 +1827,9 @@
           <div class="field"><label for="plan-reps-${id}">${timedExercise(id)?'Seconds':'Reps'}</label><input id="plan-reps-${id}" data-plan-reps="${id}" type="number" min="1" max="${timedExercise(id)?300:100}" step="1" inputmode="numeric" value="${esc(targetReps(id))}"></div>
         </div>
       </div>`).join('')}
+      ${(state.extraPlanExercises?.[variant]||[]).filter(id=>planLifts(variant).includes(id)).length?
+        `<p class="small muted" style="margin:12px 0 8px">Added to your routine:</p>
+        ${(state.extraPlanExercises[variant]||[]).filter(id=>planLifts(variant).includes(id)).map(id=>`<div class="row extra-plan-remove"><span class="small">${esc(EXERCISES[id].name)}</span><button class="btn ghost smallbtn" data-action="remove-plan-extra" data-variant="${variant}" data-id="${esc(id)}">Remove from future ${variant}</button></div>`).join('')}`:''}
       <p class="tiny muted" style="margin:12px 0 0">The suggested programme uses 3 sets for lifts and 2 timed plank holds. You can change either here or during training.</p>
     </div>`;
   }
@@ -2142,6 +2154,7 @@
     <details class="disclosure workout-disclosure"><summary>View all workout steps <span>${done} / ${s.steps.length} done</span></summary>
       <div class="timeline">${s.steps.map((x,i)=>`<button class="line ${i===s.stepIndex?'current':''} ${x.done?'done':''}" data-action="jump" data-step="${i}"><span class="index">${x.done?'✓':x.skipped?'–':String(i+1).padStart(2,'0')}</span><span class="name">${esc(x.title)}</span><span class="tag">${x.done?'Done':x.skipped?'Skipped':x.type==='strength'?`${setDoneCount(x)}/${x.targetSets} sets`:x.minutes+' min'}</span></button>`).join('')}</div>
     </details>
+    ${extraExerciseMarkup(s)}
     <details class="disclosure workout-disclosure"><summary>Workout options</summary>
       ${step.type==='strength'&&SWAPS[step.id]&&!step.sets.some(x=>x.completed)?`<button class="btn ghost block active-three-all" data-action="swap-exercise" data-swap="${SWAPS[step.id]}">${step.swappedFrom?'Use original exercise':'Swap to '+esc(EXERCISES[SWAPS[step.id]].name)}</button><p class="tiny muted" style="padding:0 13px">Swaps affect this session only. We track each movement separately.</p>`:''}
       <button class="btn ghost block active-three-all" data-action="make-active-three">3 sets for current &amp; upcoming lifts</button>
@@ -2489,6 +2502,7 @@
     <div class="history-table-wrap"><table><thead><tr><th>Exercise</th><th>Weight</th><th>Reps / hold</th></tr></thead><tbody>
     ${(s.steps||[]).map((x,si)=>x.type==='strength'?(x.sets||[]).map((set,i)=>set.completed?historyEditRow(s,x,si,set,i):'').join(''):`<tr><td>${esc(x.title)}</td><td colspan="2">${x.done?(x.actual?.minutes??x.minutes)+' min'+(x.id==='cardio'||x.actual?', '+(x.actual?.incline??x.incline)+'% incline'+loggedTreadmillSpeed(x.actual):''):'Not completed'}</td></tr>`).join('')}
     </tbody></table></div>
+    ${extraExerciseMarkup(s)}
     <button class="btn danger smallbtn" style="margin-top:12px" data-action="delete-history" data-id="${esc(s.id)}">Delete this workout</button></div>`:''}`;
   }
   function settingsView(){return `<p class="eyebrow">Make it yours</p><h1>Settings.</h1><p class="small muted">Your timer, weights and training phase. Changes are saved automatically.</p><div class="panel"><h3>Training</h3>
