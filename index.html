@@ -2123,20 +2123,36 @@
     const mon=mondayStamp(now);
     return state.sessions.find(s=>s.finishedAt&&s.variant==='HOME'&&mondayStamp(s.date)===mon)||null;
   }
+  const HOME_MUSCLE_GROUP={
+    home_goblet:'Legs',home_rdl:'Hips & hamstrings',home_row:'Back',
+    home_floor_press:'Chest',home_overhead_press:'Shoulders',
+    home_hammer_curl:'Biceps',home_overhead_triceps:'Triceps',
+    home_lateral_raise:'Shoulders'
+  };
   function weekendHomeMarkup(){
     const today=new Date(),isWeekend=[0,6].includes(today.getDay()),done=homeSessionThisWeek(today);
     const style=homeStyle(),plan=HOME_PLANS[style],canStart=isWeekend&&!done&&!state.active;
+    const count=plan.lifts.length,sets=plan.sets||2,reps=plan.reps||10;
     return `<section class="panel weekend-home">
-      <div class="row"><h3>Weekend dumbbell mini-workout</h3><span class="tiny muted">Optional · 15–20 min</span></div>
-      <p class="small muted">Choose your focus: four exercises, two sets each, using only your dumbbells. Warm up for 2 minutes first. This should be a light bonus, particularly after a Friday gym session.</p>
-      <div class="weekend-home-choice" role="group" aria-label="Weekend workout focus">
-        ${Object.entries(HOME_PLANS).map(([id,item])=>`<button type="button" class="${id===style?'selected':''}" data-action="choose-home-style" data-style="${id}" aria-pressed="${id===style}" ${state.active||done?'disabled':''}>${esc(item.name)}</button>`).join('')}
+      <div class="row"><h3>Two-dumbbell home workout</h3><span class="tiny muted">Optional · ${plan.minutes-5}–${plan.minutes+5} min</span></div>
+      <p class="small muted">A proper routine using just your two dumbbells — no bench or gym. Choose a full-body workout, an upper-body session, or a short version when you need more recovery.</p>
+      <div class="weekend-home-choice" role="group" aria-label="Two-dumbbell workout plan">
+        ${HOME_CHOICES.map(id=>{
+          const item=HOME_PLANS[id];
+          return `<button type="button" class="${id===style?'selected':''}" data-action="choose-home-style" data-style="${id}" aria-pressed="${id===style}" ${state.active||done?'disabled':''}><strong>${esc(item.button)}</strong><small>${item.lifts.length} moves · ${item.sets} sets</small></button>`;
+        }).join('')}
+      </div>
+      <div class="weekend-home-plan-summary">
+        <strong>${esc(plan.name)}</strong>
+        <span>${count} exercises · ${sets} sets each · ${reps} reps per set</span>
+        <small>${esc(plan.focus||'A manageable dumbbell session')}</small>
       </div>
       <div class="weekend-home-exercises">
-        ${plan.lifts.map(id=>`<div><strong>${esc(EXERCISES[id].name)}</strong><span class="tiny muted">2 × 10</span></div>`).join('')}
+        ${plan.lifts.map((id,i)=>`<div><span class="weekend-home-num">${i+1}</span><span class="weekend-home-move"><strong>${esc(EXERCISES[id].name)}</strong><small>${esc(HOME_MUSCLE_GROUP[id]||'Strength')}</small></span><span class="weekend-home-dose">${sets} sets <small>× ${reps} reps</small></span></div>`).join('')}
       </div>
-      <button class="btn ghost block" data-action="start-home" ${canStart?'':'disabled'}>${done?'✓ Home session logged this week':state.active?'Finish your current session first':!isWeekend?'Available Saturday or Sunday':'Start '+esc(plan.name)}</button>
-      <p class="tiny muted" style="margin:10px 0 0">Enter the weight you actually use (kg), per hand unless the exercise uses ONE dumbbell. Home weights are saved separately from gym machines. If yours are too heavy for an exercise, skip it. One optional session weekly; no A/B rotation or gym XP changes.</p>
+      <button class="btn primary block" data-action="start-home" ${canStart?'':'disabled'}>${done?'✓ Home workout logged this week':state.active?'Finish your current workout first':!isWeekend?'Available on Saturday or Sunday':'Start '+esc(plan.name)}</button>
+      <p class="tiny muted" style="margin:11px 0 0">Warm up for 3 minutes with easy movement. Aim for 8–12 comfortable, controlled reps and about 60 seconds between sets. During the workout you can change reps or sets for individual exercises. If your dumbbells are too heavy for shoulder presses, curls or triceps work, skip that move rather than forcing it.</p>
+      <p class="tiny muted" style="margin:8px 0 0">Log weight per hand for two-dumbbell lifts, or the single dumbbell's weight for goblet squats and triceps extensions. This is an optional weekend session, not a fourth mandatory gym day. Your A/B rotation and gym XP stay unchanged.</p>
     </section>`;
   }
   function todayView(){
@@ -3202,7 +3218,7 @@
     }
     if(action==='choose-home-style'){
       const style=el.dataset.style;
-      if(!HOME_PLANS[style]||state.active||homeSessionThisWeek())return;
+      if(!HOME_CHOICES.includes(style)||state.active||homeSessionThisWeek())return;
       state.settings.homeStyle=style;
       save();render();toast('Weekend plan: '+HOME_PLANS[style].name);return;
     }
