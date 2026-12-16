@@ -1465,9 +1465,9 @@
   function funMilestonesMarkup(){
     const m=journeyFunMetrics(),world=m.totals,all=liftSpotlights();
     const milestones=[
-      {icon:'🧱',name:'Repetition club',count:m.reps,target:m.reps>=1000?Math.ceil((m.reps+1)/500)*500:500,unit:'reps',desc:'All completed strength repetitions, excluding timed holds'},
-      {icon:'📋',name:'Sets in the bank',count:m.sets,target:m.sets>=100?Math.ceil((m.sets+1)/50)*50:50,unit:'sets',desc:'Completed sets from all saved sessions'},
-      {icon:'🥾',name:'Treadmill journey',count:world.metres,target:world.metres>=5000?Math.ceil((world.metres+1)/2500)*2500:1000,unit:'m',desc:'Logged walks with an actual speed'}
+      {icon:'🧱',name:'Repetition club',count:m.reps,target:m.reps>=500?Math.ceil((m.reps+1)/500)*500:500,unit:'reps',desc:'All completed strength repetitions, excluding timed holds'},
+      {icon:'📋',name:'Sets in the bank',count:m.sets,target:m.sets>=50?Math.ceil((m.sets+1)/50)*50:50,unit:'sets',desc:'Completed sets from all saved sessions'},
+      {icon:'🥾',name:'Treadmill journey',count:world.metres,target:world.metres>=1000?Math.ceil((world.metres+1)/1000)*1000:1000,unit:'m',desc:'Logged walks with an actual speed'}
     ];
     return `<section class="panel fun-club">
       <div class="row"><h3>The little victories</h3><span class="tiny muted">Based on saved logs</span></div>
@@ -1492,7 +1492,7 @@
   }
   function realWorldCards(stats,period){
     const volume=stats.kgReps;
-    const label=period==='latest'?'Last session':'This month';
+    const label=period==='latest'?'Last session':period==='all'?'Since starting':'This month';
     const cars=volume/FUN_REF.carKg,elephants=volume/FUN_REF.elephantKg;
     const format=n=>(Math.round(n*10)/10).toLocaleString('en-GB',{maximumFractionDigits:1});
     return `<div class="realworld-cards">
@@ -1556,7 +1556,7 @@
       ${funMilestonesMarkup()}
       ${realWorldCards(stats.month,'month')}
       ${sectionTitle('Since you started logging')}
-      ${realWorldCards(stats.all,'month')}
+      ${realWorldCards(stats.all,'all')}
       ${stats.month.highDumbbellSets?`<div class="realworld-warning"><strong>Check your dumbbell logs</strong><p class="small muted">Some entries exceed 30 kg per hand. If a combined dumbbell weight was entered, these comparisons will be overstated until corrected.</p><button class="btn ghost smallbtn" data-nav="history">Review completed workouts</button></div>`:''}
       ${stats.latest?`<details class="disclosure"><summary>See your last workout <span>${fmtDate(stats.lastDate)}</span></summary>
         <div class="panel">${realWorldCards(stats.latest,'latest')}</div></details>`:''}
