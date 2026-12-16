@@ -974,10 +974,10 @@
     const increment=progressionIncrement(id,load);
     const nextLoad=Math.round((load+increment)*100)/100;
     const largeJump=increment/load>0.1;
-    const qualified=completedUpper||twoEasy&&!largeJump;
+    const qualified=(completedUpper||twoEasy)&&!largeJump;
     const context=twoMatching?'Last two sessions: '+recent.map(x=>fmtDate(x.session.date)+' ('+x.step.sets.map(set=>set.reps).join('/')+' · '+(x.step.effort||'unrated')+')').join('; '):'Only '+(history.length===1?'one session':'one matching session')+' at this weight so far';
     if(qualified)return {...baseline,status:'ready',label:'Ready to try heavier',text:'Two matching complete workouts '+(completedUpper?'reached '+repGoal+' reps in every set':'were both rated easy')+' at '+fmtN(load)+' '+unit+'. If your form is solid, try the next available increment; you can stay lighter if needed.',nextStep:'Optional next weight: '+fmtN(nextLoad)+' '+unit+' (if available); start around 8–10 controlled reps',evidence:context,proposedWeight:nextLoad};
-    if(twoEasy&&largeJump)return {...baseline,status:'build',label:'Build before a bigger jump',text:'Both sessions felt easy, but the likely next increment is more than 10% heavier. First work up to '+repGoal+' good reps in every set.',nextStep:plan,evidence:context};
+    if(largeJump&&meetsTarget&&(completedUpper||twoEasy))return {...baseline,status:'build',label:'Bigger jump — repeat or find smaller steps',text:'You are handling your current load well, but the default next machine or dumbbell increase is over 10%. Do not rush the jump. Build consistent controlled reps and ask whether a smaller increment is available.',nextStep:fmtN(load)+' '+unit+' · hold or add controlled reps before trying '+fmtN(nextLoad),evidence:context};
     if(reps.every(n=>n>=repGoal)&&history.length===1)return {...baseline,status:'build',label:'Repeat to confirm',text:'Your last workout met the upper rep goal. Repeat that result once more with good technique before increasing.',nextStep:plan,evidence};
     return {...baseline,status:'build',label:'Build your reps',text:'Keep '+fmtN(load)+' '+unit+' and add controlled reps gradually. After two strong matching sessions, REPS can recommend a small weight increase.',nextStep:plan,evidence:context+' · '+evidence};
   }
@@ -1861,7 +1861,6 @@
     const first=valid[0]||null,latest=valid.at(-1)||null,prior=valid.at(-2)||null;
     const delta=first&&latest?latest.load-first.load:null;
     const pct=first&&latest&&first.load>0?Math.round(delta/first.load*1000)/10:null;
-    const consecutiveAtLoad=latest?valid.slice(-3).filter(x=>x.load===latest.load):[];
     const lastThree=valid.slice(-3);
     const plateau=lastThree.length===3&&lastThree.every(x=>x.load===latest.load&&x.sets===latest.sets)&&
       lastThree[2].avgReps<=Math.max(lastThree[0].avgReps,lastThree[1].avgReps)+0.1;
@@ -1883,11 +1882,12 @@
   }
   function coachTrackData(now=new Date()){
     const end=startOfDay(now),start=new Date(end);start.setDate(start.getDate()-28);
-    const qualifying=state.sessions.filter(s=>s.finishedAt&&isGymSession(s)&&journeyValidSession(s)&&
-      new Date((s.date||'')+'T12:00:00')>=start&&new Date((s.date||'')+'T12:00:00')<=end);
-    const dates=new Set(qualifying.map(x=>x.date));
     // Compare with four FULL Monday-Sunday weeks to avoid penalising an incomplete current week.
     const monday=new Date(end);monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
+    const fourWeeksStart=new Date(monday);fourWeeksStart.setDate(fourWeeksStart.getDate()-28);
+    const dates=new Set(state.sessions.filter(s=>s.finishedAt&&isGymSession(s)&&journeyValidSession(s)&&
+      new Date((s.date||'')+'T12:00:00')>=fourWeeksStart&&new Date((s.date||'')+'T12:00:00')<monday)
+      .map(x=>x.date));
     const weeks=[1,2,3,4].map(offset=>{
       const first=new Date(monday);first.setDate(first.getDate()-7*offset);
       const to=new Date(first);to.setDate(to.getDate()+7);
@@ -1909,6 +1909,8 @@
     const tracked=ids.map(strengthCompassFor).filter(Boolean),improved=tracked.filter(x=>x.pct>0&&x.validCount>=2);
     const ready=tracked.filter(x=>x.advice.status==='ready');
     const report=coachTrackData(),focus=strengthCompassFor(coachFocusFor());
+    const comparisonAge=Number(state.comparisonProfile?.age);
+    const ageLabel=Number.isInteger(comparisonAge)&&comparisonAge>=18&&comparisonAge<=100?'at age '+comparisonAge:'for adults';
     return `<section class="panel strength-compass">
       <div class="row"><h3>Strength Compass</h3><span class="tiny muted">Your progress, explained</span></div>
       <div class="compass-metrics">
@@ -1920,7 +1922,7 @@
       ${focus?`<div class="compass-feature">
         <span class="stepindicator">YOUR FOCUS · ${esc(EXERCISES[focus.id].name)}</span>
         <strong>${focus.latest?(timedExercise(focus.id)?fmtN(focus.latest.load)+' sec':fmtN(focus.latest.load)+' '+esc(EXERCISES[focus.id].unit)):'No comparable sets logged yet'}</strong>
-        ${focus.first&&focus.validCount>=2?`<p class="small">First comparable workout: ${fmtN(focus.first.load)} ${esc(timedExercise(focus.id)?'sec':EXERCISES[focus.id].unit)}. Latest: ${fmtN(focus.latest.load)}. <strong>${focus.delta>0?'+':''}${fmtN(focus.delta)}${timedExercise(focus.id)?' sec':' '+esc(EXERCISES[focus.id].unit)} ${focus.pct!==null?'('+ (focus.pct>0?'+':'')+fmtN(focus.pct)+'%)':''}</strong>.</p>`:
+        ${focus.first&&focus.validCount>=2?`<p class="small">First comparable workout: ${fmtN(focus.first.load)} ${esc(timedExercise(focus.id)?'sec':EXERCISES[focus.id].unit)}. Latest: ${fmtN(focus.latest.load)} (complete sets with ${timedExercise(focus.id)?'timed holds':'8+ reps'}). <strong>${focus.delta>0?'+':''}${fmtN(focus.delta)}${timedExercise(focus.id)?' sec':' '+esc(EXERCISES[focus.id].unit)} ${focus.pct!==null?'('+ (focus.pct>0?'+':'')+fmtN(focus.pct)+'%)':''}</strong>.</p>`:
           '<p class="small">Complete two sessions with consistent sets to reveal a meaningful first-to-latest comparison.</p>'}
         <p class="small">${esc(focus.benefit)}</p>
         <div class="compass-status"><strong>${esc(focus.status)}</strong><span>${esc(focus.advice.nextStep||focus.advice.text)}</span></div>
@@ -1935,7 +1937,7 @@
         </div>`).join('')}</div>
       </details>
       <div class="compass-context">
-        <strong>How do you compare at age 44?</strong>
+        <strong>How do you compare ${esc(ageLabel)}?</strong>
         <p class="small">The recognised adult strength-training guideline is to work the major muscle groups on at least <strong>two days per week</strong>. In your last four completed weeks, ${report.adequateWeeks} met that frequency in your REPS gym log. This is a participation benchmark, not a strength ranking.</p>
         <p class="small">We cannot honestly say your 45 kg chest press ranks above a particular percentage of people aged 40–49. Resistance varies across machines, brands and techniques. A reliable strength percentile would need standardised testing; REPS instead compares your own lift with previous sessions on the same equipment.</p>
         <p class="tiny muted"><strong>Are you near your maximum?</strong> Your workout log cannot measure a true maximum. Three comparable sessions without improvement may suggest a temporary working-weight plateau, not a biological limit. Recovery, reps, effort and technique matter. Coach weight tests are suggestions, not prescriptions.</p>
