@@ -1221,7 +1221,8 @@
 
   // Keep previously earned v17 XP when the journey system is first installed.
   function legacyTrainingXP(){
-    const sessions=state.sessions.filter(s=>s?.finishedAt).slice().sort((a,b)=>a.finishedAt-b.finishedAt);
+    // Legacy XP also excludes home bonus workouts when importing an older backup.
+    const sessions=state.sessions.filter(s=>s?.finishedAt&&isGymSession(s)).slice().sort((a,b)=>a.finishedAt-b.finishedAt);
     let xp=0,records=0;const best={};
     for(const session of sessions){
       if((session.steps||[]).some(x=>x.done||x.sets?.some(y=>y.completed)))xp+=30;
