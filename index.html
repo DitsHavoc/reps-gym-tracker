@@ -2205,7 +2205,7 @@
         <span class="coach-preview-icon">↗</span><span class="coach-preview-copy"><strong>${highlight?esc(highlight.label):'Start building momentum'}</strong><small>${highlight?esc(highlight.name)+' · '+esc(highlight.text):'Your Coach will learn from completed workouts.'}</small></span><span aria-hidden="true">›</span>
       </button>
       <details class="disclosure"><summary>See Workout ${variant} exercise order <span>${planLifts(variant).length+2} steps</span></summary>${planList(variant,true)}</details>
-      ${last?`<p class="footertext">Last workout: ${fmtDate(last.date)} · ${last.variant==='HOME'?'Weekend '+esc(HOME_PLANS[last.homeStyle]?.name||'Full Body'):'Workout '+esc(last.variant)}. Your history stays saved on this device.</p>`:`<p class="footertext">Your starting weights are suggestions. Start comfortably, then build up as you recover.</p>`}`;
+      ${last?`<p class="footertext">Last workout: ${fmtDate(last.date)} · ${last.variant==='HOME'?'Home '+esc(HOME_PLANS[last.homeStyle]?.name||'Full Body'):'Workout '+esc(last.variant)}. Your history stays saved on this device.</p>`:`<p class="footertext">Your starting weights are suggestions. Start comfortably, then build up as you recover.</p>`}`;
   }
   function planList(v,showCard=false){let ids=planLifts(v), items=[{type:'tread',name:'Treadmill warm-up',meta:`${state.settings.warmup} min · ${fmtN(state.settings.warmupSpeedMph)} mph · ${fmtN(state.settings.warmupIncline)}% incline`,dose:'START'}];items.push(...ids.map(id=>({type:'strength',id,name:EXERCISES[id].name,meta:EXERCISES[id].gear,dose:exerciseDose(id,v),rest:`${restSeconds(id)}s rest`})));items.push({type:'tread',name:'Incline treadmill walk',meta:`${state.settings.cardio} min · ${fmtN(state.settings.cardioSpeedMph)} mph · ${fmtN(state.settings.incline)}% incline`,dose:'FINISH'});const inner=items.map((x,i)=>`<div class="exercise-item"><div class="ex-number">${String(i+1).padStart(2,'0')}</div><div class="main"><strong>${esc(x.name)}</strong><span>${esc(x.meta)}</span></div><div class="dose">${x.dose}<small>${x.rest||''}</small></div></div>`).join('');return showCard?`<div class="panel">${inner}</div>`:inner;}
   function targetsMarkup(variant){
@@ -2349,7 +2349,7 @@
       <div class="switcher" role="group" aria-label="Choose workout"><button class="${planTab==='A'?'active':''}" data-plan="A">Workout A</button><button class="${planTab==='B'?'active':''}" data-plan="B">Workout B</button></div>
       <section class="plan-start">
         <div><span class="stepindicator">${planLifts(planTab).length} EXERCISES · ${planSetsTotal} SETS</span><h2>Workout ${planTab}</h2><p class="small muted mb0">Warm-up → strength → incline walk</p></div>
-        <button class="btn primary big block" data-action="start" data-variant="${planTab}">${icon('play')} ${state.active?'Resume '+(state.active.variant==='HOME'?'Weekend dumbbells':'Workout '+state.active.variant):'Start Workout '+planTab}</button>
+        <button class="btn primary big block" data-action="start" data-variant="${planTab}">${icon('play')} ${state.active?'Resume '+(state.active.variant==='HOME'?'Home dumbbells':'Workout '+state.active.variant):'Start Workout '+planTab}</button>
         ${!state.active?`<button class="btn ghost block quick-start-btn" data-action="start-quick" data-variant="${planTab}">Quick 30-minute Workout ${planTab}</button>`:''}
       </section>
       ${homeWorkoutMarkup()}
@@ -2536,7 +2536,7 @@
     const prior=s.steps?.[s.lastFinishedStepIndex];
     const pendingRating=prior?.type==='strength'&&prior!==step&&!prior.effort;
     return `<div class="workout-header">
-      <div class="row"><div><span class="eyebrow">${s.variant==='HOME'?'WEEKEND · '+esc(HOME_PLANS[s.homeStyle]?.name||'Full Body'):'WORKOUT '+esc(s.variant)} · ${s.mode==='quick'?'QUICK 30 · ':''}${fmtDate(s.date)}</span><h2>Step ${s.stepIndex+1} of ${s.steps.length} <span class="workout-header-progress">· ${progress}%</span></h2></div><button class="btn smallbtn ghost" data-action="back-plan">← Exit</button></div>
+      <div class="row"><div><span class="eyebrow">${s.variant==='HOME'?'HOME · '+esc(HOME_PLANS[s.homeStyle]?.name||'Full Body'):'WORKOUT '+esc(s.variant)} · ${s.mode==='quick'?'QUICK 30 · ':''}${fmtDate(s.date)}</span><h2>Step ${s.stepIndex+1} of ${s.steps.length} <span class="workout-header-progress">· ${progress}%</span></h2></div><button class="btn smallbtn ghost" data-action="back-plan">← Exit</button></div>
       <div class="progress"><div style="width:${progress}%"></div></div>
     </div>
     ${s.mode==='home'?'<div class="training-recovery-tip">Optional light session. Warm up for about 2 minutes with easy marching and arm circles. Choose a comfortable weight, not a personal best. If you trained hard yesterday or feel sore, rest instead. Do the same reps on both sides where applicable.</div>':''}
@@ -2894,7 +2894,7 @@
     const expanded=expandedHistory===s.id,climb=realWorldTotals([s]);
     const sets=(s.steps||[]).filter(x=>x.type==='strength').reduce((v,x)=>v+(x.sets||[]).filter(y=>y.completed).length,0);
     return `<button class="history-item" data-history="${esc(s.id)}" aria-expanded="${expanded}">
-      <div class="row"><strong>${s.variant==='HOME'?'Weekend · '+esc(HOME_PLANS[s.homeStyle]?.name||'Full Body'):'Workout '+esc(s.variant)} ${s.mode==='quick'?'<span class="tiny muted">(Quick 30)</span>':''} ${s.partial?'<span class="tiny muted">(partial)</span>':''}</strong><span class="badge">${sets} sets</span></div>
+      <div class="row"><strong>${s.variant==='HOME'?'Home · '+esc(HOME_PLANS[s.homeStyle]?.name||'Full Body'):'Workout '+esc(s.variant)} ${s.mode==='quick'?'<span class="tiny muted">(Quick 30)</span>':''} ${s.partial?'<span class="tiny muted">(partial)</span>':''}</strong><span class="badge">${sets} sets</span></div>
       <div class="small muted" style="margin-top:7px">${fmtDate(s.date)} · ${Math.max(1,Math.round(((s.finishedAt||s.startedAt)-s.startedAt)/60000))} min · ${fmtN(totalVolume(s))} kg total volume${climb.walksWithElevation&&climb.metresUp>0?' · ↑'+fmtN(climb.metresUp)+' m estimated climb':''}</div>
     </button>${expanded?`<div class="history-details">${performanceComparisonMarkup(s)}<p class="tiny muted">Use Edit beside a set to correct a logging mistake. Your other sets and sessions are untouched.</p>
     <div class="history-table-wrap"><table><thead><tr><th>Exercise</th><th>Weight</th><th>Reps / hold</th></tr></thead><tbody>
