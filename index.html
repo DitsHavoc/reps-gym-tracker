@@ -568,6 +568,10 @@
     .compass-feature>strong{display:block;font-size:25px;color:var(--accent);margin:9px 0;line-height:1.2}
     .compass-feature p{line-height:1.5;margin:9px 0}
     .compass-status{display:grid;gap:5px;padding:11px 12px;border-left:3px solid var(--accent);background:#1a2b20;border-radius:0 8px 8px 0;margin:12px 0}
+    .compass-readiness{border-top:1px solid #47654b;margin-top:12px;padding:11px 0 0}
+    .compass-readiness strong,.compass-readiness span{font-size:12px}
+    .compass-readiness .journey-small-track{margin:10px 0 7px}
+    .compass-readiness p{line-height:1.45;margin:6px 0}
     .compass-status strong{font-size:13px}
     .compass-status span{font-size:12px;line-height:1.5;color:#c6d7c8}
     .compass-lifts>div{padding:13px 5px;border-bottom:1px solid #3a4a3e}
@@ -1864,6 +1868,8 @@
     const lastThree=valid.slice(-3);
     const plateau=lastThree.length===3&&lastThree.every(x=>x.load===latest.load&&x.sets===latest.sets)&&
       lastThree[2].avgReps<=Math.max(lastThree[0].avgReps,lastThree[1].avgReps)+0.1;
+    const upperCount=!timed&&latest?valid.slice(-2).filter(x=>x.load===latest.load&&x.sets===latest.sets&&
+      x.minReps>=Math.max(12,target)&&x.effort!=='hard').length:0;
     const pairReady=!!(!timed&&prior&&latest&&prior.load===latest.load&&prior.sets===latest.sets&&
       [prior,latest].every(x=>x.minReps>=Math.max(12,target)&&x.effort!=='hard'));
     const easyPair=!!(!timed&&prior&&latest&&prior.load===latest.load&&prior.sets===latest.sets&&
@@ -1877,7 +1883,7 @@
       pairReady||easyPair?'Check recovery and next plate size':
       'Build reps and repeat';
     return {id,advice,first,latest,prior,validCount:valid.length,
-      delta,pct,plateau,pairReady,easyPair,proposed,jump,status,benefit:STRENGTH_EFFECTS[id]||
+      delta,pct,plateau,upperCount,pairReady,easyPair,proposed,jump,status,benefit:STRENGTH_EFFECTS[id]||
         'Improves strength and control for this particular movement. Keep comparing it with your own previous sessions.'};
   }
   function coachTrackData(now=new Date()){
@@ -1926,6 +1932,11 @@
           '<p class="small">Complete two sessions with consistent sets to reveal a meaningful first-to-latest comparison.</p>'}
         <p class="small">${esc(focus.benefit)}</p>
         <div class="compass-status"><strong>${esc(focus.status)}</strong><span>${esc(focus.advice.nextStep||focus.advice.text)}</span></div>
+        ${focus.latest&&!timedExercise(focus.id)?`<div class="compass-readiness">
+          <div class="row"><strong>12-rep readiness check</strong><span>${Math.min(2,focus.upperCount)} / 2</span></div>
+          <div class="journey-small-track" role="progressbar" aria-label="Comparable sessions meeting 12 controlled reps" aria-valuenow="${Math.min(2,focus.upperCount)}" aria-valuemin="0" aria-valuemax="2"><div style="width:${Math.min(100,focus.upperCount/2*100)}%"></div></div>
+          <p class="tiny muted">Two complete sessions with at least ${Math.max(12,targetReps(focus.id))} reps in every set, at the same weight, are one possible green light. Two sessions rated easy may also qualify; recovery and the size of the next weight step still matter.</p>
+        </div>`:''}
         ${focus.latest&&!timedExercise(focus.id)?`<p class="tiny muted">Current working weight, not your physiological maximum. The suggested next stack increment is ${fmtN(focus.proposed)} ${esc(EXERCISES[focus.id].unit)} (${fmtN(focus.jump)}% above your last full set). ${focus.jump>10?'That is a relatively large jump; prioritise form and more controlled reps.':'Only consider testing it once your sets are repeatably comfortable.'}</p>`:''}
       </div>`:''}
       <details class="disclosure"><summary>All lifts: baseline, current weight &amp; next step <span>${tracked.length} movements</span></summary>
