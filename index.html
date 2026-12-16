@@ -529,6 +529,25 @@
     .fun-lift-highlights{display:grid;gap:7px;margin:10px 0}
     .fun-lift-highlights>div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px;border:1px solid #435745;border-radius:9px;font-size:12px}
     .fun-lift-highlights>div span{color:var(--accent);white-space:nowrap}
+    .coach-mission-preview{display:flex;align-items:center;gap:10px;text-align:left;width:100%;background:#213529;border:1px solid #617d50;border-radius:13px;color:#f1f8ed;padding:12px;margin:12px 0 13px}
+    .coach-mission-icon{font-size:23px;flex:0 0 30px}
+    .coach-mission-preview>span:nth-child(2){flex:1;min-width:0;display:grid;gap:4px}
+    .coach-mission-preview strong{font-size:13px}
+    .coach-mission-preview small{font-size:11px;color:#b9cbbb;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .coach-action-plan{border:1px solid #5b7756;background:linear-gradient(160deg,#263a29,#19271e);border-radius:17px;padding:17px;margin:12px 0}
+    .coach-easter-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+    .coach-easter-heading strong{font-size:22px;color:var(--accent);text-align:right;font-variant-numeric:tabular-nums}
+    .coach-easter-heading small{display:block;font-size:10px;color:#d2e5c8;font-weight:500}
+    .coach-action-list{display:grid;gap:0;border-top:1px solid #456049;margin:13px 0}
+    .coach-action-row{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #3f5644;align-items:flex-start}
+    .coach-action-number{background:#314b35;color:var(--accent);font-weight:850;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;font-size:12px;flex:0 0 30px}
+    .coach-action-row strong{font-size:13px}
+    .coach-action-row p{margin:4px 0 0;font-size:12px;line-height:1.5}
+    .coach-actions-foot{display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:11px;color:var(--muted);flex-wrap:wrap}
+    .coach-focus-panel .field select{font-size:14px}
+    .coach-focus-result{background:#263b2a;padding:12px;border-radius:10px;margin-top:14px;display:grid;gap:7px}
+    .coach-focus-result>strong{font-size:18px;color:var(--accent)}
+    .coach-focus-result p{margin:0}
     .weekend-home{margin-top:14px}
     .weekend-home .row{align-items:start;gap:8px}
     .weekend-home h3{font-size:16px;margin:0;max-width:70%}
@@ -1691,6 +1710,69 @@
       <div class="tiny muted"><strong style="color:#d7edc2">${esc(exerciseTrend(a.id))}</strong><div style="margin-top:5px">${a.pb?(timedExercise(a.id)?'Longest hold: '+a.pb.reps+' sec':'Personal best: '+fmtN(a.pb.weight)+' '+esc(EXERCISES[a.id].unit)+' × '+a.pb.reps+' reps'):'No personal best yet'}${brief?'':' · '+esc(a.last)}</div></div>
     </div>`;
   }
+  function coachFocusFor(variant=nextWorkoutVariant()){
+    const available=[...new Set([...planLifts('A'),...planLifts('B')])].filter(id=>EXERCISES[id]);
+    const pin=state.coachFocusId;
+    if(pin&&available.includes(pin))return pin;
+    const candidates=planLifts(variant);
+    return candidates.find(id=>strengthHistory(id).length&&coachAdvice(id).status==='ready')||
+      candidates.find(id=>strengthHistory(id).length&&coachAdvice(id).status==='build')||
+      candidates.find(id=>strengthHistory(id).length)||candidates[0]||null;
+  }
+  function easterTargetDays(now=new Date()){
+    const end=new Date(2027,2,28);
+    return Math.max(0,Math.round((end-startOfDay(now))/86400000));
+  }
+  function coachActionPlan(){
+    const next=nextWorkoutVariant(),id=coachFocusFor(next),focus=id?coachAdvice(id):null;
+    const checkin=state.checkins?.[localDate()],recovery=readiness(),week=journeyWeekData();
+    const scheduled=!!id&&planLifts(next).includes(id);
+    const liftInstruction=focus?.nextStep||focus?.text||'Start with controlled repetitions and log your sets.';
+    const liftLabel=focus?focus.name:'Your first lift';
+    const steps=[
+      {name:'Check how you feel',detail:recovery.state==='caution'?recovery.text:checkin?'Your energy, soreness and sleep are logged. Adjust effort if needed.':'Rate your sleep, soreness and energy on the Coach page before deciding how hard to train.',done:!!checkin,icon:'01'},
+      {name:'Workout '+next+' · one achievable lift goal',detail:(scheduled?liftLabel+': ':'When you next perform '+liftLabel+': ')+liftInstruction,done:false,icon:'02'},
+      {name:'Cardio at a comfortable effort',detail:cardioAdvice(),done:false,icon:'03'},
+      {name:'Record effort and recover',detail:week.effort>=2?'You have already rated effort in two sessions this week. Keep logging honestly and recover.':'After training, rate how the exercises felt so your next weight suggestion is grounded.',done:week.effort>=2,icon:'04'}
+    ];
+    return {next,id,focus,scheduled,steps,week,recovery,days:easterTargetDays(),checkin};
+  }
+  function coachActionMarkup(compact=false){
+    const x=coachActionPlan(),m=journeyFunMetrics();
+    const line=x.steps.filter(y=>!y.done)[0]||x.steps[1];
+    if(compact)return `<button type="button" data-nav="coach" class="coach-mission-preview">
+      <span class="coach-mission-icon" aria-hidden="true">🎯</span><span><strong>Next small win: ${esc(line.name)}</strong>
+      <small>${esc(line.detail)}</small></span><span aria-hidden="true">›</span>
+    </button>`;
+    return `<section class="coach-action-plan">
+      <div class="coach-easter-heading"><span class="stepindicator">PROJECT SIAM PARK</span>
+        ${x.days>0?`<strong>${x.days} days <small>until Easter Sunday</small></strong>`:'<strong>Easter checkpoint</strong>'}</div>
+      <p class="small muted">Four practical steps rather than chasing perfect days. ${m.gym} gym workouts logged so far; the next one is Workout ${x.next}.</p>
+      <div class="coach-action-list">${x.steps.map((step,i)=>`<div class="coach-action-row">
+        <span class="coach-action-number" aria-hidden="true">${step.done?'✓':step.icon}</span>
+        <div><strong>${esc(step.name)}</strong><p class="small muted">${esc(step.detail)}</p></div>
+      </div>`).join('')}</div>
+      <div class="coach-actions-foot"><span>${x.week.sessions}/3 gym days logged this week</span>
+        <button class="btn primary smallbtn" data-nav="${state.active?'today':'plan'}">${state.active?'Resume training':'View Workout '+x.next}</button></div>
+    </section>`;
+  }
+  function coachFocusMarkup(ids){
+    const id=coachFocusFor(),a=id?coachAdvice(id):null;
+    return `<div class="panel coach-focus-panel">
+      <div class="row"><h3>One lift to work on</h3><span class="tiny muted">Your choice</span></div>
+      <p class="small muted">Pick a lift to follow. REPS compares it with your real history and suggests one manageable improvement at a time.</p>
+      <div class="field"><label for="coach-focus-select">Focus exercise</label>
+        <select id="coach-focus-select">${ids.map(key=>`<option value="${esc(key)}" ${id===key?'selected':''}>${esc(EXERCISES[key].name)}</option>`).join('')}</select>
+      </div>
+      ${a?`<div class="coach-focus-result">
+        <span class="stepindicator">${planLifts(nextWorkoutVariant()).includes(id)?'IN YOUR NEXT WORKOUT':'NEXT TIME THIS LIFT APPEARS'}</span>
+        <strong>${esc(a.label)}</strong>
+        <p class="small">${esc(a.nextStep||a.text)}</p>
+        <p class="tiny muted">${esc(a.evidence||'Your baseline improves as you log sessions.')}</p>
+        ${a.status==='ready'&&Number.isFinite(a.proposedWeight)?`<button class="btn ghost smallbtn" data-action="accept-coach-weight" data-id="${esc(a.id)}" data-weight="${a.proposedWeight}">Use ${fmtN(a.proposedWeight)} ${esc(EXERCISES[a.id].unit)} next time</button>`:''}
+      </div>`:''}
+    </div>`;
+  }
   function coachView(){
     const xp=trainingXP(),r=readiness(),check=state.checkins?.[localDate()],ids=[...new Set([...planLifts('A'),...planLifts('B')])];
     return `<p class="eyebrow">Training progress</p><h1>REPS Coach.</h1>
@@ -1701,6 +1783,7 @@
           <div style="text-align:right"><strong style="font-size:22px">${xp.xp} XP</strong><span style="display:block">${xp.next} XP to next level</span></div></div>
         <div class="xpbar" role="progressbar" aria-label="Level progress" aria-valuenow="${xp.progress}" aria-valuemin="0" aria-valuemax="250"><div style="width:${xp.progress/250*100}%"></div></div>
         <div class="row small"><span>${xp.week.sessions}/3 training days this week</span><span>${xp.badges} achievements unlocked</span></div></button>
+      ${coachActionMarkup()}
       ${recoveryScheduleTip()?'<p class="training-recovery-tip">'+esc(recoveryScheduleTip())+'</p>':''}
       <div class="panel"><h3>How do you feel today?</h3><p class="small muted">Optional check-in. This does not change your workout automatically.</p>
         <div class="checkin-grid">
@@ -1710,8 +1793,8 @@
         <button class="btn primary block" data-action="save-checkin">Save today's check-in</button>
         <div class="divider"></div><div class="coach-note ${r.state==='caution'?'caution':''}"><strong>${esc(r.label)}</strong><p class="small" style="margin:5px 0 0">${esc(r.text)}</p></div>
       </div>
-      ${sectionTitle('Your next move')}
-      <div>${coachCard(coachAdvice((ids.find(id=>coachAdvice(id).status==='ready')||ids.find(id=>coachAdvice(id).status==='hold')||ids.find(id=>coachAdvice(id).status==='build')||ids[0])))}</div>
+      ${sectionTitle('Your focus lift')}
+      ${coachFocusMarkup(ids)}
       <details class="disclosure"><summary>All exercise guidance <span>${ids.length} exercises</span></summary><div>${ids.map(id=>coachCard(coachAdvice(id))).join('')}</div></details>
       ${sectionTitle('Treadmill progression')}<div class="panel"><h3>Cardio progress</h3><p class="small muted mb0">${esc(cardioAdvice())}</p></div>
       <p class="footertext">Coach suggestions are conservative rules based on logged sets and effort, not a medical or biological recovery test. Always use good technique.</p>`;
@@ -1878,6 +1961,7 @@
         <p class="tiny muted" style="margin:7px 0 0">4 main exercises · 2 sets each · 3-min warm-up and 5-min walk. Around 30 minutes depending on rests.</p>
         <button class="text-link hero-secondary" data-nav="plan">Change exercises, sets or weights</button>
       </section>
+      ${coachActionMarkup(true)}
       ${[0,6].includes(now.getDay())?weekendHomeMarkup():''}
       ${skipRescheduleMarkup(date)}
       ${scheduleChangeSummary(now)}
@@ -2665,6 +2749,11 @@
   }
   function readSetInput(weightSelector='#weight',repsSelector='#reps'){const step=stepData();if(!step)return null;const weightEl=$(weightSelector),repsEl=$(repsSelector);if(!weightEl||!repsEl)return null;const weight=weightEl.value.trim(),reps=repsEl.value.trim();if(weight===''||!Number.isFinite(Number(weight))||Number(weight)<0||Number(weight)>1000){toast('Enter a valid weight (0 is fine for bodyweight)');weightEl.focus();return null;}if(!Number.isInteger(Number(reps))||Number(reps)<1||Number(reps)>(timedExercise(step.id)?300:100)){toast(timedExercise(step.id)?'Enter a hold from 1–300 seconds':'Enter a valid repetition count');repsEl.focus();return null;}return{weight:Number(weight),reps:Number(reps)};}
   function handleAction(action,el){let s=state.active,step=stepData();
+    if(action==='set-coach-focus'){
+      const id=el.dataset.id;
+      if(!EXERCISES[id]||![...planLifts('A'),...planLifts('B')].includes(id))return;
+      state.coachFocusId=id;save();render();toast('Focus lift set: '+EXERCISES[id].name);return;
+    }
     if(action==='log-extra-exercise'){
       const session=el.dataset.session==='active'?state.active:state.sessions.find(x=>x.id===el.dataset.session&&x.finishedAt);
       const id=$('#extra-id')?.value,weightText=$('#extra-weight')?.value.trim(),setsText=$('#extra-sets')?.value.trim(),repsText=$('#extra-reps')?.value.trim();
@@ -3095,6 +3184,11 @@
   }
   document.addEventListener('click',e=>{const n=e.target.closest('[data-nav]');if(n){e.preventDefault();if(view==='today'&&state.active&&n.dataset.nav!=='today'){for(const kind of ['rest','timer','exerciseBreak']){const t=state.active[kind];if(t&&!t.paused){t.left=remaining(t);t.paused=true;}}save();}view=n.dataset.nav;if(view!=='history')justFinishedId=null;render();scrollTop();return;}const p=e.target.closest('[data-plan]');if(p){planTab=p.dataset.plan;render();return;}const h=e.target.closest('[data-history]');if(h){expandedHistory=expandedHistory===h.dataset.history?null:h.dataset.history;editingHistory=null;render();return;}const a=e.target.closest('[data-action]');if(a){handleAction(a.dataset.action,a);return;}});
   document.addEventListener('change',async e=>{const el=e.target;
+    if(el.matches('#coach-focus-select')){
+      if(EXERCISES[el.value]&&[...planLifts('A'),...planLifts('B')].includes(el.value))
+        handleAction('set-coach-focus',{dataset:{id:el.value}});
+      return;
+    }
     if(el.matches('#extra-id')){
       const id=el.value;
       if(!EXTRA_GYM_EXERCISES.includes(id))return;
