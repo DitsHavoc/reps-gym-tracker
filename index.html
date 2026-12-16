@@ -635,11 +635,22 @@
   };
   // Four main movements, two sets each, short warm-up/finish. Normal A/B stays unchanged.
   const QUICK_LIFTS={A:['leg_press','chest_press','pulldown','rdl'],B:['leg_press','chest_press','db_row','leg_curl']};
+  // Complete two-dumbbell sessions. The original 4-move plans stay in this
+  // catalogue so old HOME workouts retain their correct titles after an update.
   const HOME_PLANS={
-    arms:{name:'Arms & Shoulders',lifts:['home_overhead_press','home_hammer_curl','home_overhead_triceps','home_lateral_raise']},
-    full:{name:'Full Body',lifts:['home_goblet','home_row','home_floor_press','home_rdl']}
+    complete:{name:'Complete Dumbbells',button:'Full body',focus:'Legs · back · chest · shoulders · arms',minutes:40,sets:3,reps:10,
+      lifts:['home_goblet','home_rdl','home_row','home_floor_press','home_overhead_press','home_hammer_curl','home_overhead_triceps']},
+    upper:{name:'Upper Body & Arms',button:'Upper body',focus:'Chest · back · shoulders · biceps · triceps',minutes:30,sets:3,reps:10,
+      lifts:['home_floor_press','home_row','home_overhead_press','home_hammer_curl','home_overhead_triceps']},
+    express:{name:'Quick Dumbbells',button:'Quick 15',focus:'Short full-body top-up',minutes:20,sets:2,reps:10,
+      lifts:['home_goblet','home_row','home_floor_press','home_hammer_curl']},
+    arms:{name:'Arms & Shoulders',lifts:['home_overhead_press','home_hammer_curl','home_overhead_triceps','home_lateral_raise'],minutes:20,sets:2,reps:10},
+    full:{name:'Full Body',lifts:['home_goblet','home_row','home_floor_press','home_rdl'],minutes:20,sets:2,reps:10}
   };
-  const homeStyle=()=>HOME_PLANS[state.settings.homeStyle]?state.settings.homeStyle:'arms';
+  const HOME_CHOICES=['complete','upper','express'];
+  // Existing v30 settings defaulted to "arms". Present the more complete
+  // workout instead, without rewriting any in-progress workout or old history.
+  const homeStyle=()=>HOME_CHOICES.includes(state.settings.homeStyle)?state.settings.homeStyle:'complete';
   const isGymSession=s=>!!s&&['A','B'].includes(s.variant);
   const EXTRA_GYM_EXERCISES=Object.keys(EXERCISES).filter(id=>id!=='row'&&!id.startsWith('home_')&&!timedExercise(id));
   function planLifts(variant){
@@ -654,7 +665,7 @@
     db_shoulder_press:{weight:15,reps:10},plank:{weight:0,reps:45}
   };
   const DEFAULT = () => ({
-    settings:{ warmup:6, warmupSpeedMph:2.5, warmupIncline:15, cardio:15, cardioSpeedMph:2.5, incline:15, homeStyle:'arms', bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
+    settings:{ warmup:6, warmupSpeedMph:2.5, warmupIncline:15, cardio:15, cardioSpeedMph:2.5, incline:15, homeStyle:'complete', bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
     treadmillDefaultsV28:true, planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, extraPlanExercises:{A:[],B:[]}, coachFocusId:null, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, androidAutoBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
   });
@@ -2355,15 +2366,16 @@
       incline:Number.isFinite(incline)&&incline>=0&&incline<=15?incline:15};
   }
   function newWeekendSession(style=homeStyle()){
-    const choice=HOME_PLANS[style]?style:'arms';
-    const ids=HOME_PLANS[choice].lifts,steps=ids.map(id=>{
+    const choice=HOME_PLANS[style]?style:'complete',plan=HOME_PLANS[choice];
+    const ids=plan.lifts,sets=plan.sets||2,reps=plan.reps||10;
+    const steps=ids.map(id=>{
       const ex=EXERCISES[id],weight=bestWeight(id);
-      return {type:'strength',id,title:ex.name,targetReps:10,targetSets:2,
-        sets:Array.from({length:2},()=>({weight:'',reps:10,completed:false})),
-        draftWeight:weight,draftReps:10,done:false,skipped:false};
+      return {type:'strength',id,title:ex.name,targetReps:reps,targetSets:sets,
+        sets:Array.from({length:sets},()=>({weight:'',reps,completed:false})),
+        draftWeight:weight,draftReps:reps,done:false,skipped:false};
     });
     return {id:`s_${Date.now()}_${Math.floor(Math.random()*1e6)}`,date:localDate(),variant:'HOME',mode:'home',homeStyle:choice,
-      targetMinutes:20,startedAt:Date.now(),finishedAt:null,stepIndex:0,steps,
+      targetMinutes:plan.minutes||40,startedAt:Date.now(),finishedAt:null,stepIndex:0,steps,
       rest:null,timer:null,exerciseBreak:null,partial:false};
   }
   function newSession(variant,mode='standard'){
