@@ -1242,7 +1242,7 @@
     if(!session)return '';
     const x=sessionSummary(session);
     return `<div class="finished-banner"><div class="row"><span class="stepindicator">WORKOUT SAVED</span><span class="completecheck">✓</span></div>
-      <h2>${session.partial?'Workout saved.':'Session complete. Nice work!'} ${session.mode==='quick'?'<small class="quick-completion-tag">Quick 30</small>':session.mode==='home'?'<small class="quick-completion-tag">Weekend · '+esc(HOME_PLANS[session.homeStyle]?.name||'Full Body')+'</small>':''}</h2>
+      <h2>${session.partial?'Workout saved.':'Session complete. Nice work!'} ${session.mode==='quick'?'<small class="quick-completion-tag">Quick 30</small>':session.mode==='home'?'<small class="quick-completion-tag">Home · '+esc(HOME_PLANS[session.homeStyle]?.name||'Full Body')+'</small>':''}</h2>
       <div class="workout-summary-grid">
         <div><strong>${x.sets}</strong><span>Sets logged</span></div><div><strong>${x.duration}</strong><span>Minutes elapsed</span></div>
         <div><strong>${x.cardio}</strong><span>Cardio mins</span></div><div><strong>${fmtN(x.volume)}</strong><span>kg training volume</span></div>
