@@ -513,6 +513,22 @@
     .extra-future{display:flex;align-items:flex-start;gap:9px;margin:14px 0;font-size:12px;line-height:1.45}
     .extra-future input{flex-shrink:0;margin-top:2px}
     .extra-plan-remove{padding:8px 0;border-top:1px solid #425342;gap:12px;flex-wrap:wrap}
+    .fun-score-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}
+    .fun-score-grid>div{display:grid;grid-template-columns:auto 1fr;column-gap:8px;row-gap:1px;align-items:center;background:#223229;border:1px solid #375042;border-radius:12px;padding:11px;min-width:0}
+    .fun-score-grid>div>span{grid-row:1/3;font-size:22px}
+    .fun-score-grid strong{font-size:24px;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1}
+    .fun-score-grid small{font-size:10px;color:var(--muted);line-height:1.4;margin-top:4px}
+    .fun-milestone{border-top:1px solid #3b4d42;padding:11px 0}
+    .fun-milestone>.row{gap:6px;align-items:baseline}
+    .fun-milestone strong{font-size:12px}
+    .fun-milestone .journey-small-track{margin:9px 0;height:7px}
+    .fun-milestone p{margin:0}
+    .fun-top-day{display:grid;gap:4px;background:#2a3629;padding:12px;border-radius:10px;margin-top:12px}
+    .fun-top-day strong{font-size:21px;color:var(--accent)}
+    .fun-top-day small{color:var(--muted)}
+    .fun-lift-highlights{display:grid;gap:7px;margin:10px 0}
+    .fun-lift-highlights>div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px;border:1px solid #435745;border-radius:9px;font-size:12px}
+    .fun-lift-highlights>div span{color:var(--accent);white-space:nowrap}
     .weekend-home{margin-top:14px}
     .weekend-home .row{align-items:start;gap:8px}
     .weekend-home h3{font-size:16px;margin:0;max-width:70%}
@@ -1257,7 +1273,7 @@
     const cardio=credited.filter(x=>journeyCardio(x.session)).length;
     const effort=credited.filter(x=>journeyEffort(x.session)).length;
     const personal=credited.reduce((acc,x,i)=>acc+(journeyImproved(x.session,credited.slice(0,i).map(y=>y.session))?1:0),0);
-    const count=credited.length;
+    const count=credited.length,fun=journeyFunMetrics();
     const items=[
       {id:'first',name:'First Steps',text:'Log your first proper gym session',value:count,target:1},
       {id:'five',name:'Getting Started',text:'Complete 5 gym sessions',value:count,target:5},
@@ -1267,7 +1283,11 @@
       {id:'fourweeks',name:'Monthly Momentum',text:'Complete three workouts in four separate weeks',value:threeWeeks,target:4},
       {id:'cardio',name:'Keep Moving',text:'Finish the incline walk in 5 sessions',value:cardio,target:5},
       {id:'notes',name:'Training Aware',text:'Rate effort in 5 different workouts',value:effort,target:5},
-      {id:'improve',name:'Progress Made',text:'Improve a lift after an earlier workout',value:personal,target:1}
+      {id:'improve',name:'Progress Made',text:'Improve a lift after an earlier workout',value:personal,target:1},
+      {id:'reps500',name:'Five Hundred',text:'Complete 500 recorded strength reps',value:fun.reps,target:500},
+      {id:'sets100',name:'Century of Sets',text:'Log 100 completed strength sets',value:fun.sets,target:100},
+      {id:'onekm',name:'First Kilometre',text:'Record 1,000 m of treadmill walking',value:fun.totals.metres,target:1000},
+      {id:'home3',name:'Home Advantage',text:'Complete three optional dumbbell home workouts',value:fun.home,target:3}
     ];
     return items.map(a=>({...a,progress:Math.min(a.value,a.target),unlocked:a.value>=a.target}));
   }
@@ -1389,6 +1409,66 @@
       latest:last?realWorldTotals([last]):null,lastDate:last?.date||null,
       all:realWorldTotals(sessions)};
   }
+  // All extra fun stats use completed logs; seconds held in planks are not counted as repetitions.
+  function journeyFunMetrics(sessions=state.sessions){
+    const valid=sessions.filter(s=>s?.finishedAt&&Array.isArray(s.steps));
+    const strength=valid.flatMap(s=>(s.steps||[]).filter(step=>step.type==='strength')
+      .flatMap(step=>(step.sets||[]).filter(set=>set.completed).map(set=>({step,set,session:s}))));
+    const reps=strength.filter(x=>!timedExercise(x.step.id)&&Number.isInteger(Number(x.set.reps))&&Number(x.set.reps)>0&&Number(x.set.reps)<=100)
+      .reduce((sum,x)=>sum+Number(x.set.reps),0);
+    const cards=valid.map(s=>({session:s,volume:totalVolume(s),sets:(s.steps||[]).filter(x=>x.type==='strength')
+      .reduce((n,x)=>n+(x.sets||[]).filter(y=>y.completed).length,0)}));
+    const best=cards.filter(x=>x.sets>0).sort((a,b)=>b.volume-a.volume||b.sets-a.sets)[0]||null;
+    const days=new Set(valid.map(s=>s.date).filter(Boolean)),weeks=new Set([...days].map(mondayStamp));
+    const walks=valid.flatMap(s=>(s.steps||[]).filter(x=>x.type==='tread'&&x.done));
+    const minutes=walks.reduce((sum,x)=>{
+      const n=Number(x.actual?.minutes??x.minutes);
+      return Number.isFinite(n)&&n>0&&n<=120?sum+n:sum;
+    },0);
+    const totals=realWorldTotals(valid);
+    return {workouts:valid.length,gym:valid.filter(isGymSession).length,home:valid.filter(s=>s.variant==='HOME').length,
+      trainingDays:days.size,weeks:weeks.size,sets:strength.length,reps,minutes,best,totals};
+  }
+  function liftSpotlights(){
+    const ids=[...new Set(state.sessions.filter(s=>s.finishedAt).flatMap(s=>(s.steps||[]).filter(x=>x.type==='strength').map(x=>x.id)))];
+    return ids.filter(id=>EXERCISES[id]&&!timedExercise(id)).map(id=>{
+      const firstLast=strengthHistory(id).map(x=>{
+        const good=x.step.sets.filter(set=>set.completed&&Number(set.weight)>0&&Number(set.reps)>=8);
+        return good.length?{date:x.session.date,weight:Math.max(...good.map(set=>Number(set.weight)))}:null;
+      }).filter(Boolean);
+      if(firstLast.length<2)return null;
+      const first=firstLast[0],latest=firstLast.at(-1),change=latest.weight-first.weight;
+      return change>0.001?{id,name:EXERCISES[id].name,from:first.weight,to:latest.weight,change,date:latest.date,unit:EXERCISES[id].unit}:null;
+    }).filter(Boolean).sort((a,b)=>(b.change/a.from)-(a.change/a.from)).slice(0,3);
+  }
+  function funMilestonesMarkup(){
+    const m=journeyFunMetrics(),world=m.totals,all=liftSpotlights();
+    const milestones=[
+      {icon:'🧱',name:'Repetition club',count:m.reps,target:m.reps>=1000?Math.ceil((m.reps+1)/500)*500:500,unit:'reps',desc:'All completed strength repetitions, excluding timed holds'},
+      {icon:'📋',name:'Sets in the bank',count:m.sets,target:m.sets>=100?Math.ceil((m.sets+1)/50)*50:50,unit:'sets',desc:'Completed sets from all saved sessions'},
+      {icon:'🥾',name:'Treadmill journey',count:world.metres,target:world.metres>=5000?Math.ceil((world.metres+1)/2500)*2500:1000,unit:'m',desc:'Logged walks with an actual speed'}
+    ];
+    return `<section class="panel fun-club">
+      <div class="row"><h3>The little victories</h3><span class="tiny muted">Based on saved logs</span></div>
+      <div class="fun-score-grid">
+        <div><span>💪</span><strong>${m.reps.toLocaleString('en-GB')}</strong><small>completed reps</small></div>
+        <div><span>🗓️</span><strong>${m.trainingDays}</strong><small>days trained</small></div>
+        <div><span>⏱️</span><strong>${Math.round(m.minutes)}</strong><small>treadmill minutes</small></div>
+        <div><span>🧩</span><strong>${m.sets}</strong><small>completed sets</small></div>
+      </div>
+      <p class="tiny muted" style="margin:10px 0 14px">${m.gym} gym workouts${m.home?' · '+m.home+' home sessions':''} · activity across ${m.weeks} calendar weeks. Extra training is recorded, but gym XP rules haven't changed.</p>
+      <h3>Next personal milestones</h3>
+      ${milestones.map(x=>`<div class="fun-milestone">
+        <div class="row"><strong>${x.icon} ${esc(x.name)}</strong><span class="tiny muted">${fmtN(Math.min(x.count,x.target))} / ${fmtN(x.target)} ${x.unit}</span></div>
+        <div class="journey-small-track" role="progressbar" aria-label="${esc(x.name)}" aria-valuenow="${Math.min(x.count,x.target)}" aria-valuemin="0" aria-valuemax="${x.target}"><div style="width:${Math.min(100,x.count/x.target*100)}%"></div></div>
+        <p class="tiny muted">${esc(x.desc)}</p>
+      </div>`).join('')}
+      ${m.best?`<div class="fun-top-day"><span class="tiny muted">🏅 HIGHEST LOGGED TRAINING VOLUME IN ONE SESSION</span><strong>${fmtN(m.best.volume)} kg-reps</strong><small>${fmtDate(m.best.session.date)} · ${m.best.sets} sets · ${m.best.session.variant==='HOME'?'Home dumbbells':'Workout '+esc(m.best.session.variant)}</small></div>`:''}
+      ${all.length?`<h3 style="margin-top:15px">Lifts that have moved forward</h3>
+      <div class="fun-lift-highlights">${all.map(x=>`<div><strong>${esc(x.name)}</strong><span>${fmtN(x.from)} → ${fmtN(x.to)} ${esc(x.unit)}</span></div>`).join('')}</div>
+      <p class="tiny muted">Compares the first with the latest logged weight for a set of at least 8 reps. This is training progress, not measured muscle growth.</p>`:''}
+    </section>`;
+  }
   function realWorldCards(stats,period){
     const volume=stats.kgReps;
     const label=period==='latest'?'Last session':'This month';
@@ -1452,7 +1532,10 @@
     return `<div class="page-intro"><p class="eyebrow">What the numbers mean</p><h1>Your numbers, in perspective.</h1>
       <p class="small muted">Real comparisons and a bit of fun — with the maths behind them.</p></div>
       ${sectionTitle('Your gym, in the real world')}
+      ${funMilestonesMarkup()}
       ${realWorldCards(stats.month,'month')}
+      ${sectionTitle('Since you started logging')}
+      ${realWorldCards(stats.all,'month')}
       ${stats.month.highDumbbellSets?`<div class="realworld-warning"><strong>Check your dumbbell logs</strong><p class="small muted">Some entries exceed 30 kg per hand. If a combined dumbbell weight was entered, these comparisons will be overstated until corrected.</p><button class="btn ghost smallbtn" data-nav="history">Review completed workouts</button></div>`:''}
       ${stats.latest?`<details class="disclosure"><summary>See your last workout <span>${fmtDate(stats.lastDate)}</span></summary>
         <div class="panel">${realWorldCards(stats.latest,'latest')}</div></details>`:''}
@@ -1700,11 +1783,12 @@
     </section>`;
   }
   function funStatsPreview(){
-    const climb=realWorldSummary().month;
-    const detail=climb.walksWithElevation?'↑ '+fmtN(climb.metresUp)+' m climbed this month · about '+Math.round(climb.floors)+' storeys':'Log treadmill speed and incline to see your climb';
+    const all=journeyFunMetrics(),month=realWorldSummary().month;
+    const insight=all.sets?all.sets+' sets · '+all.reps.toLocaleString('en-GB')+' completed reps · '+all.trainingDays+' training days':'Your first completed workout starts the story';
+    const extra=month.walksWithElevation?' · '+Math.round(month.floors)+' storeys climbed this month':'';
     return `<button class="fun-stats-preview" type="button" data-action="open-fun-stats">
-      <span class="fun-stats-preview-icon" aria-hidden="true">⛰️</span>
-      <span class="fun-stats-preview-copy"><strong>Fun stats &amp; comparisons</strong><small>${esc(detail)}</small></span>
+      <span class="fun-stats-preview-icon" aria-hidden="true">🏅</span>
+      <span class="fun-stats-preview-copy"><strong>Your training, in numbers</strong><small>${esc(insight+extra)}</small></span>
       <span aria-hidden="true">›</span></button>`;
   }
   function todayRecoveryMarkup(now=new Date()){
