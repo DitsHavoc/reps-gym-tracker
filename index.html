@@ -2132,9 +2132,9 @@
     if(item.variant)return 'Planned Workout '+item.variant;
     return 'Rest / walking';
   }
-  function homeSessionThisWeek(now=new Date()){
+  function homeSessionsThisWeek(now=new Date()){
     const mon=mondayStamp(now);
-    return state.sessions.find(s=>s.finishedAt&&s.variant==='HOME'&&mondayStamp(s.date)===mon)||null;
+    return state.sessions.filter(s=>s.finishedAt&&s.variant==='HOME'&&mondayStamp(s.date)===mon).length;
   }
   const HOME_MUSCLE_GROUP={
     home_goblet:'Legs',home_rdl:'Hips & hamstrings',home_row:'Back',
@@ -2142,17 +2142,17 @@
     home_hammer_curl:'Biceps',home_overhead_triceps:'Triceps',
     home_lateral_raise:'Shoulders'
   };
-  function weekendHomeMarkup(){
-    const today=new Date(),isWeekend=[0,6].includes(today.getDay()),done=homeSessionThisWeek(today);
-    const style=homeStyle(),plan=HOME_PLANS[style],canStart=isWeekend&&!done&&!state.active;
+  function homeWorkoutMarkup(){
+    const loggedThisWeek=homeSessionsThisWeek();
+    const style=homeStyle(),plan=HOME_PLANS[style],canStart=!state.active;
     const count=plan.lifts.length,sets=plan.sets||2,reps=plan.reps||10;
     return `<section class="panel weekend-home">
-      <div class="row"><h3>Two-dumbbell home workout</h3><span class="tiny muted">Optional · ${plan.minutes-5}–${plan.minutes+5} min</span></div>
-      <p class="small muted">A proper routine using just your two dumbbells — no bench or gym. Choose a full-body workout, an upper-body session, or a short version when you need more recovery.</p>
+      <div class="row"><h3>Two-dumbbell home workout</h3><span class="tiny muted">Any day · ${plan.minutes-5}–${plan.minutes+5} min</span></div>
+      <p class="small muted">A proper two-dumbbell routine for any day of the week — including weekdays when you cannot get to the gym. Choose Full Body, Upper Body or Quick 20 depending on your recovery.</p>
       <div class="weekend-home-choice" role="group" aria-label="Two-dumbbell workout plan">
         ${HOME_CHOICES.map(id=>{
           const item=HOME_PLANS[id];
-          return `<button type="button" class="${id===style?'selected':''}" data-action="choose-home-style" data-style="${id}" aria-pressed="${id===style}" ${state.active||done?'disabled':''}><strong>${esc(item.button)}</strong><small>${item.lifts.length} moves · ${item.sets} sets</small></button>`;
+          return `<button type="button" class="${id===style?'selected':''}" data-action="choose-home-style" data-style="${id}" aria-pressed="${id===style}" ${state.active?'disabled':''}><strong>${esc(item.button)}</strong><small>${item.lifts.length} moves · ${item.sets} sets</small></button>`;
         }).join('')}
       </div>
       <div class="weekend-home-plan-summary">
@@ -2163,9 +2163,10 @@
       <div class="weekend-home-exercises">
         ${plan.lifts.map((id,i)=>`<div><span class="weekend-home-num">${i+1}</span><span class="weekend-home-move"><strong>${esc(EXERCISES[id].name)}</strong><small>${esc(HOME_MUSCLE_GROUP[id]||'Strength')}</small></span><span class="weekend-home-dose">${sets} sets <small>× ${reps} reps</small></span></div>`).join('')}
       </div>
-      <button class="btn primary block" data-action="start-home" ${canStart?'':'disabled'}>${done?'✓ Home workout logged this week':state.active?'Finish your current workout first':!isWeekend?'Available on Saturday or Sunday':'Start '+esc(plan.name)}</button>
+      ${loggedThisWeek?`<p class="tiny muted" style="margin:8px 0">✓ ${loggedThisWeek} home ${loggedThisWeek===1?'workout':'workouts'} logged this week. You can do another when recovered.</p>`:''}
+      <button class="btn primary block" data-action="start-home" ${canStart?'':'disabled'}>${state.active?'Finish your current workout first':'Start '+esc(plan.name)}</button>
       <p class="tiny muted" style="margin:11px 0 0">Warm up for 3 minutes with easy movement. Aim for 8–12 comfortable, controlled reps and about 60 seconds between sets. During the workout you can change reps or sets for individual exercises. If your dumbbells are too heavy for shoulder presses, curls or triceps work, skip that move rather than forcing it.</p>
-      <p class="tiny muted" style="margin:8px 0 0">Log weight per hand for two-dumbbell lifts, or the single dumbbell's weight for goblet squats and triceps extensions. This is an optional weekend session, not a fourth mandatory gym day. Your A/B rotation and gym XP stay unchanged.</p>
+      <p class="tiny muted" style="margin:8px 0 0">Log weight per hand for two-dumbbell lifts, or the single dumbbell's weight for goblet squats and triceps extensions. You can train at home on any day, more than once weekly if recovered. Allow recovery between hard sessions; if sore or tired, rest or use Quick 20. Home sessions never replace scheduled gym workouts automatically or alter A/B rotation or gym XP.</p>
     </section>`;
   }
   function todayView(){
@@ -2187,7 +2188,7 @@
         <button class="text-link hero-secondary" data-nav="plan">Change exercises, sets or weights</button>
       </section>
       ${coachActionMarkup(true)}
-      ${[0,6].includes(now.getDay())?weekendHomeMarkup():''}
+      ${homeWorkoutMarkup()}
       ${skipRescheduleMarkup(date)}
       ${scheduleChangeSummary(now)}
       ${todayRecoveryMarkup(now)}
@@ -2351,7 +2352,7 @@
         <button class="btn primary big block" data-action="start" data-variant="${planTab}">${icon('play')} ${state.active?'Resume '+(state.active.variant==='HOME'?'Weekend dumbbells':'Workout '+state.active.variant):'Start Workout '+planTab}</button>
         ${!state.active?`<button class="btn ghost block quick-start-btn" data-action="start-quick" data-variant="${planTab}">Quick 30-minute Workout ${planTab}</button>`:''}
       </section>
-      ${weekendHomeMarkup()}
+      ${homeWorkoutMarkup()}
       ${weekScheduleMarkup()}
       <button class="edit-toggle" data-action="toggle-plan-editor" aria-expanded="${planEditorOpen}" aria-controls="plan-editor-panel"><span><strong>Sets, weights & reps</strong><small>Tap to ${planEditorOpen?'hide':'edit'} your workout targets</small></span><span aria-hidden="true">${planEditorOpen?'−':'+'}</span></button>
       ${planEditorOpen?`<div id="plan-editor-panel">${targetsMarkup(planTab)}</div>`:''}
@@ -3231,14 +3232,12 @@
     }
     if(action==='choose-home-style'){
       const style=el.dataset.style;
-      if(!HOME_CHOICES.includes(style)||state.active||homeSessionThisWeek())return;
+      if(!HOME_CHOICES.includes(style)||state.active)return;
       state.settings.homeStyle=style;
-      save();render();toast('Weekend plan: '+HOME_PLANS[style].name);return;
+      save();render();toast('Home workout: '+HOME_PLANS[style].name);return;
     }
     if(action==='start-home'){
       if(state.active){toast('Finish your current workout first');return;}
-      if(![0,6].includes(new Date().getDay())){toast('Weekend dumbbells are available on Saturday and Sunday');return;}
-      if(homeSessionThisWeek()){toast('Home workout already logged this week — recovery counts too');return;}
       return startWorkout('HOME','home');
     }
     if(action==='start-quick')return startWorkout(el.dataset.variant,'quick');
