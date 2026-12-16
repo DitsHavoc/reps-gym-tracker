@@ -558,6 +558,27 @@
     .workout-wins>.journey-small-track{margin:10px 0}
     .workout-wins>p{margin:8px 0;font-size:12px}
     .workout-wins>.btn{margin-top:13px}
+    .strength-compass .row{gap:10px}
+    .strength-compass h3{margin:0}
+    .compass-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:14px 0}
+    .compass-metrics>div{background:#213326;border:1px solid #405645;border-radius:10px;padding:11px 7px;display:flex;flex-direction:column;gap:7px;text-align:center;min-width:0}
+    .compass-metrics strong{font-size:26px;line-height:1;color:var(--accent)}
+    .compass-metrics span{font-size:10px;line-height:1.4;color:var(--muted)}
+    .compass-feature{background:#203629;border:1px solid #547451;border-radius:14px;padding:14px;margin:14px 0}
+    .compass-feature>strong{display:block;font-size:25px;color:var(--accent);margin:9px 0;line-height:1.2}
+    .compass-feature p{line-height:1.5;margin:9px 0}
+    .compass-status{display:grid;gap:5px;padding:11px 12px;border-left:3px solid var(--accent);background:#1a2b20;border-radius:0 8px 8px 0;margin:12px 0}
+    .compass-status strong{font-size:13px}
+    .compass-status span{font-size:12px;line-height:1.5;color:#c6d7c8}
+    .compass-lifts>div{padding:13px 5px;border-bottom:1px solid #3a4a3e}
+    .compass-lifts>div:last-child{border-bottom:0}
+    .compass-lifts strong{font-size:12px}
+    .compass-lifts .good{color:var(--accent)}
+    .compass-lifts .row.small{margin-top:8px}
+    .compass-lifts p{margin:7px 0 0;line-height:1.45}
+    .compass-context{padding:13px;border:1px solid #3d5945;border-radius:12px;margin-top:15px}
+    .compass-context>strong{font-size:13px}
+    .compass-context p{line-height:1.55;margin:9px 0}
     .weekend-home{margin-top:14px}
     .weekend-home .row{align-items:start;gap:8px}
     .weekend-home h3{font-size:16px;margin:0;max-width:70%}
@@ -1806,6 +1827,122 @@
       </div>`:''}
     </div>`;
   }
+  // "Strength Compass" compares only an exercise with its own completed sessions.
+  // Machine stacks have different leverage; no population percentiles or true 1RM estimates.
+  const STRENGTH_EFFECTS={
+    chest_press:'Stronger pressing muscles: chest, shoulders and triceps. That supports everyday pushing and upper-body strength.',
+    pec_fly:'Extra work for your chest through a controlled fly movement. It complements your presses.',
+    leg_press:'Builds leg strength, particularly quads and glutes. Useful for stairs, standing and walking capacity alongside cardio.',
+    pulldown:'Builds your back and arm pulling muscles. Useful for upper-body balance and pulling tasks.',
+    db_row:'Strengthens your back and arms while practising a controlled pull.',
+    db_shoulder_press:'Builds overhead pressing strength through your shoulders and triceps.',
+    triceps:'Targets elbow-extension strength. Helps support pressing exercises.',
+    rear_delt:'Strengthens the back of your shoulders; complements pressing movements.',
+    leg_curl:'Targets your hamstrings and supports knee-flexion strength.',
+    curls:'Builds elbow-flexion strength through your biceps.',
+    rdl:'Trains your posterior chain, including hamstrings and glutes, through a controlled hip hinge.',
+    plank:'Practises trunk stability and control. Increasing time is not the only goal.'
+  };
+  function strengthCompassFor(id){
+    if(!EXERCISES[id])return null;
+    const advice=coachAdvice(id),target=targetReps(id),timed=timedExercise(id);
+    const records=strengthHistory(id);
+    const valid=records.map(({session,step})=>{
+      if(!fullStrength(step))return null;
+      if(timed){
+        const reps=step.sets.map(set=>Number(set.reps));
+        return reps.every(n=>Number.isFinite(n)&&n>0)?{date:session.date,load:Math.max(...reps),minReps:Math.min(...reps),avgReps:reps.reduce((a,b)=>a+b,0)/reps.length,effort:step.effort||null,sets:step.sets.length}:null;
+      }
+      const weight=stableLoad(step),reps=step.sets.map(set=>Number(set.reps));
+      return weight!==null&&reps.every(n=>Number.isFinite(n)&&n>=8&&n<=100)?{
+        date:session.date,load:weight,minReps:Math.min(...reps),avgReps:reps.reduce((a,b)=>a+b,0)/reps.length,
+        effort:step.effort||null,sets:step.sets.length}:null;
+    }).filter(Boolean);
+    const first=valid[0]||null,latest=valid.at(-1)||null,prior=valid.at(-2)||null;
+    const delta=first&&latest?latest.load-first.load:null;
+    const pct=first&&latest&&first.load>0?Math.round(delta/first.load*1000)/10:null;
+    const consecutiveAtLoad=latest?valid.slice(-3).filter(x=>x.load===latest.load):[];
+    const lastThree=valid.slice(-3);
+    const plateau=lastThree.length===3&&lastThree.every(x=>x.load===latest.load&&x.sets===latest.sets)&&
+      lastThree[2].avgReps<=Math.max(lastThree[0].avgReps,lastThree[1].avgReps)+0.1;
+    const pairReady=!!(!timed&&prior&&latest&&prior.load===latest.load&&prior.sets===latest.sets&&
+      [prior,latest].every(x=>x.minReps>=Math.max(12,target)&&x.effort!=='hard'));
+    const easyPair=!!(!timed&&prior&&latest&&prior.load===latest.load&&prior.sets===latest.sets&&
+      [prior,latest].every(x=>x.minReps>=target&&x.effort==='easy'));
+    const proposed=latest&&!timed?Math.round((latest.load+progressionIncrement(id,latest.load))*100)/100:null;
+    const jump=latest&&!timed&&proposed?Math.round((proposed/latest.load-1)*1000)/10:null;
+    const status=advice.status==='ready'?'Ready to test a small increase':
+      advice.status==='hold'?'Hold steady or recover':
+      plateau?'Working weight stalled in three comparable sessions':
+      !latest?'Build a complete baseline':
+      pairReady||easyPair?'Check recovery and next plate size':
+      'Build reps and repeat';
+    return {id,advice,first,latest,prior,validCount:valid.length,
+      delta,pct,plateau,pairReady,easyPair,proposed,jump,status,benefit:STRENGTH_EFFECTS[id]||
+        'Improves strength and control for this particular movement. Keep comparing it with your own previous sessions.'};
+  }
+  function coachTrackData(now=new Date()){
+    const end=startOfDay(now),start=new Date(end);start.setDate(start.getDate()-28);
+    const qualifying=state.sessions.filter(s=>s.finishedAt&&isGymSession(s)&&journeyValidSession(s)&&
+      new Date((s.date||'')+'T12:00:00')>=start&&new Date((s.date||'')+'T12:00:00')<=end);
+    const dates=new Set(qualifying.map(x=>x.date));
+    // Compare with four FULL Monday-Sunday weeks to avoid penalising an incomplete current week.
+    const monday=new Date(end);monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
+    const weeks=[1,2,3,4].map(offset=>{
+      const first=new Date(monday);first.setDate(first.getDate()-7*offset);
+      const to=new Date(first);to.setDate(to.getDate()+7);
+      return [...dates].filter(k=>{const d=new Date(k+'T12:00:00');return d>=first&&d<to}).length;
+    });
+    const adequateWeeks=weeks.filter(n=>n>=2).length;
+    const recent=state.sessions.filter(s=>s.finishedAt&&isGymSession(s)&&journeyValidSession(s))
+      .filter(s=>new Date((s.date||'')+'T12:00:00')>=start);
+    const days28=new Set(recent.map(s=>s.date)).size;
+    const review=fourWeekReviewData(now.getTime());
+    const message=days28===0?'First priority: log two manageable gym days a week, then review your lifts.':
+      adequateWeeks>=3?'Your recent pattern is meeting the twice-weekly strength frequency guidance. Keep the momentum.':
+      adequateWeeks>=1?'You have some consistent weeks. Aim for two strength sessions on separate days more often, without making up missed workouts.':
+      'Your logs show less than two days in each completed week. More consistent strength training may help; short sessions still count.';
+    return {days28,weeks,adequateWeeks,review,message};
+  }
+  function strengthCompassMarkup(){
+    const ids=[...new Set([...planLifts('A'),...planLifts('B')])];
+    const tracked=ids.map(strengthCompassFor).filter(Boolean),improved=tracked.filter(x=>x.pct>0&&x.validCount>=2);
+    const ready=tracked.filter(x=>x.advice.status==='ready');
+    const report=coachTrackData(),focus=strengthCompassFor(coachFocusFor());
+    return `<section class="panel strength-compass">
+      <div class="row"><h3>Strength Compass</h3><span class="tiny muted">Your progress, explained</span></div>
+      <div class="compass-metrics">
+        <div><strong>${report.days28}</strong><span>gym days in the past 28 days</span></div>
+        <div><strong>${improved.length}</strong><span>lifts with higher comparable working loads</span></div>
+        <div><strong>${ready.length}</strong><span>lifts cleared for a small weight test</span></div>
+      </div>
+      <p class="small muted">${esc(report.message)}</p>
+      ${focus?`<div class="compass-feature">
+        <span class="stepindicator">YOUR FOCUS · ${esc(EXERCISES[focus.id].name)}</span>
+        <strong>${focus.latest?(timedExercise(focus.id)?fmtN(focus.latest.load)+' sec':fmtN(focus.latest.load)+' '+esc(EXERCISES[focus.id].unit)):'No comparable sets logged yet'}</strong>
+        ${focus.first&&focus.validCount>=2?`<p class="small">First comparable workout: ${fmtN(focus.first.load)} ${esc(timedExercise(focus.id)?'sec':EXERCISES[focus.id].unit)}. Latest: ${fmtN(focus.latest.load)}. <strong>${focus.delta>0?'+':''}${fmtN(focus.delta)}${timedExercise(focus.id)?' sec':' '+esc(EXERCISES[focus.id].unit)} ${focus.pct!==null?'('+ (focus.pct>0?'+':'')+fmtN(focus.pct)+'%)':''}</strong>.</p>`:
+          '<p class="small">Complete two sessions with consistent sets to reveal a meaningful first-to-latest comparison.</p>'}
+        <p class="small">${esc(focus.benefit)}</p>
+        <div class="compass-status"><strong>${esc(focus.status)}</strong><span>${esc(focus.advice.nextStep||focus.advice.text)}</span></div>
+        ${focus.latest&&!timedExercise(focus.id)?`<p class="tiny muted">Current working weight, not your physiological maximum. The suggested next stack increment is ${fmtN(focus.proposed)} ${esc(EXERCISES[focus.id].unit)} (${fmtN(focus.jump)}% above your last full set). ${focus.jump>10?'That is a relatively large jump; prioritise form and more controlled reps.':'Only consider testing it once your sets are repeatably comfortable.'}</p>`:''}
+      </div>`:''}
+      <details class="disclosure"><summary>All lifts: baseline, current weight &amp; next step <span>${tracked.length} movements</span></summary>
+        <div class="compass-lifts">${tracked.map(x=>`<div>
+          <div class="row"><strong>${esc(EXERCISES[x.id].name)}</strong><span class="tiny muted">${x.validCount} comparable sessions</span></div>
+          <div class="row small"><span>${x.latest?`First ${fmtN(x.first.load)} → latest ${fmtN(x.latest.load)} ${esc(timedExercise(x.id)?'sec':EXERCISES[x.id].unit)}`:'Need complete, repeatable sets'}</span>
+          <strong class="${x.pct>0?'good':''}">${x.validCount>=2&&x.pct!==null?(x.pct>0?'+':'')+fmtN(x.pct)+'%':'—'}</strong></div>
+          <p class="tiny muted">${esc(x.status)} · ${esc(x.advice.nextStep||x.advice.label)}</p>
+        </div>`).join('')}</div>
+      </details>
+      <div class="compass-context">
+        <strong>How do you compare at age 44?</strong>
+        <p class="small">The recognised adult strength-training guideline is to work the major muscle groups on at least <strong>two days per week</strong>. In your last four completed weeks, ${report.adequateWeeks} met that frequency in your REPS gym log. This is a participation benchmark, not a strength ranking.</p>
+        <p class="small">We cannot honestly say your 45 kg chest press ranks above a particular percentage of people aged 40–49. Resistance varies across machines, brands and techniques. A reliable strength percentile would need standardised testing; REPS instead compares your own lift with previous sessions on the same equipment.</p>
+        <p class="tiny muted"><strong>Are you near your maximum?</strong> Your workout log cannot measure a true maximum. Three comparable sessions without improvement may suggest a temporary working-weight plateau, not a biological limit. Recovery, reps, effort and technique matter. Coach weight tests are suggestions, not prescriptions.</p>
+        <p class="tiny muted"><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/" target="_blank" rel="noopener">ACSM 2026 resistance training evidence</a> · <a href="https://www.gov.uk/government/publications/physical-activity-guidelines-uk-chief-medical-officers-report/uk-chief-medical-officers-physical-activity-guidelines" target="_blank" rel="noopener">UK adult activity guidance</a></p>
+      </div>
+    </section>`;
+  }
   function coachView(){
     const xp=trainingXP(),r=readiness(),check=state.checkins?.[localDate()],ids=[...new Set([...planLifts('A'),...planLifts('B')])];
     return `<p class="eyebrow">Training progress</p><h1>REPS Coach.</h1>
@@ -1826,6 +1963,8 @@
         <button class="btn primary block" data-action="save-checkin">Save today's check-in</button>
         <div class="divider"></div><div class="coach-note ${r.state==='caution'?'caution':''}"><strong>${esc(r.label)}</strong><p class="small" style="margin:5px 0 0">${esc(r.text)}</p></div>
       </div>
+      ${sectionTitle('What your stronger lifts mean')}
+      ${strengthCompassMarkup()}
       ${sectionTitle('Your focus lift')}
       ${coachFocusMarkup(ids)}
       <details class="disclosure"><summary>All exercise guidance <span>${ids.length} exercises</span></summary><div>${ids.map(id=>coachCard(coachAdvice(id))).join('')}</div></details>
