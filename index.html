@@ -2073,6 +2073,51 @@
         return prior?.type==='strength'&&!prior.effort?`<div class="last-effort"><strong>Finished: ${esc(prior.title)}</strong>${effortMarkup(prior)}</div>`:'';})()}
     </div>`;
   }
+  function extraExerciseMarkup(session){
+    if(!isGymSession(session))return '';
+    const used=new Set((session.steps||[]).filter(x=>x.type==='strength').map(x=>x.id));
+    const candidates=EXTRA_GYM_EXERCISES.filter(id=>!used.has(id));
+    if(!candidates.length)return '';
+    const preferred=candidates.includes('pec_fly')?'pec_fly':candidates[0];
+    return `<details class="disclosure extra-exercise-panel">
+      <summary>+ Log extra exercise</summary>
+      <div class="panel">
+        <p class="small muted">Already done another lift? Add its completed sets to this ${esc(session.variant)} workout, without changing anything you've already logged.</p>
+        <div class="field"><label for="extra-id">Exercise</label>
+          <select id="extra-id">${candidates.map(id=>`<option value="${esc(id)}" ${id===preferred?'selected':''}>${esc(EXERCISES[id].name)}</option>`).join('')}</select>
+        </div>
+        <div class="extra-exercise-inputs">
+          <div class="field"><label for="extra-weight">Weight (kg)</label><input id="extra-weight" type="number" inputmode="decimal" min="0.5" max="1000" step=".5" value="${esc(plannedWeight(preferred))}" /></div>
+          <div class="field"><label for="extra-sets">Sets</label><input id="extra-sets" type="number" inputmode="numeric" min="1" max="6" step="1" value="3" /></div>
+          <div class="field"><label for="extra-reps">Reps per set</label><input id="extra-reps" type="number" inputmode="numeric" min="1" max="100" step="1" value="${preferred==='pec_fly'?12:targetReps(preferred)}" /></div>
+        </div>
+        <label class="extra-future"><input type="checkbox" id="extra-future"> Also include in future Workout ${esc(session.variant)} sessions</label>
+        <button class="btn primary block" data-action="log-extra-exercise" data-session="${esc(session===state.active?'active':session.id)}">Save extra exercise</button>
+        <p class="tiny muted" style="margin-top:8px">Logs all sets as completed at the same weight and reps. If any set differed, edit it afterwards in History. For dumbbells, enter the weight per hand.</p>
+      </div>
+    </details>`;
+  }
+  function appendCompletedExercise(session,id,weight,reps,sets,includeFuture=false){
+    if(!isGymSession(session)||!Array.isArray(session.steps)||!EXTRA_GYM_EXERCISES.includes(id)||
+      session.steps.some(x=>x.type==='strength'&&x.id===id)||
+      !Number.isFinite(weight)||weight<=0||weight>1000||
+      !Number.isInteger(reps)||reps<1||reps>100||!Number.isInteger(sets)||sets<1||sets>6)return false;
+    const item={type:'strength',id,title:EXERCISES[id].name,targetReps:reps,targetSets:sets,
+      sets:Array.from({length:sets},()=>({weight,reps,completed:true})),
+      draftWeight:weight,draftReps:reps,done:true,skipped:false,extra:true};
+    const beforeCardio=session.steps.findIndex(x=>x.id==='cardio'&&x.type==='tread');
+    const at=beforeCardio<0?session.steps.length:beforeCardio;
+    session.steps.splice(at,0,item);
+    if(session===state.active&&session.stepIndex>=at)session.stepIndex++;
+    state.weights[id]=weight;
+    if(includeFuture){
+      const previous=Array.isArray(state.extraPlanExercises?.[session.variant])?state.extraPlanExercises[session.variant]:[];
+      state.extraPlanExercises={...(state.extraPlanExercises||{}),[session.variant]:[...new Set([...previous,id])]};
+      state.planSets[session.variant]={...(state.planSets[session.variant]||{}),[id]:sets};
+      state.planned[id]={...(state.planned[id]||{}),weight,reps};
+    }
+    return true;
+  }
   function liveView(){
     const s=state.active,step=stepData();
     if(!step)return '<p>Workout data unavailable.</p>';
