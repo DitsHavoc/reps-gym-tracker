@@ -548,6 +548,16 @@
     .coach-focus-result{background:#263b2a;padding:12px;border-radius:10px;margin-top:14px;display:grid;gap:7px}
     .coach-focus-result>strong{font-size:18px;color:var(--accent)}
     .coach-focus-result p{margin:0}
+    .workout-wins{margin:14px 0;border-top:1px solid #557657;padding-top:12px}
+    .workout-wins>.row{gap:8px}
+    .workout-wins>.row strong{font-size:14px}
+    .workout-wins-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+    .workout-wins-grid div{background:#1c2f21;border:1px solid #466747;border-radius:10px;padding:12px;display:grid;gap:5px}
+    .workout-wins-grid strong{font-size:24px;color:var(--accent);line-height:1}
+    .workout-wins-grid span{font-size:11px;color:var(--muted)}
+    .workout-wins>.journey-small-track{margin:10px 0}
+    .workout-wins>p{margin:8px 0;font-size:12px}
+    .workout-wins>.btn{margin-top:13px}
     .weekend-home{margin-top:14px}
     .weekend-home .row{align-items:start;gap:8px}
     .weekend-home h3{font-size:16px;margin:0;max-width:70%}
@@ -1158,6 +1168,27 @@
     if(!stats.walksWithElevation||stats.metresUp<=0)return '';
     return '<p class="summary-best"><strong>⛰️ Uphill climb:</strong> About '+fmtN(stats.metresUp)+' metres — '+Math.round(stats.floors)+' building storeys (estimated).</p>';
   }
+  function afterWorkoutWinMarkup(session){
+    if(!session?.finishedAt)return '';
+    const sets=(session.steps||[]).filter(x=>x.type==='strength').flatMap(x=>(x.sets||[])
+      .filter(y=>y.completed).map(y=>({step:x,set:y})));
+    const reps=sets.filter(x=>!timedExercise(x.step.id))
+      .reduce((n,x)=>n+(Number(x.set.reps)||0),0);
+    const records=performanceComparison(session).filter(x=>x.status==='up');
+    const all=journeyFunMetrics();
+    const nextTarget=all.reps>=500?Math.ceil((all.reps+1)/500)*500:500;
+    return `<div class="workout-wins">
+      <div class="row"><strong>🏅 The wins you banked</strong><span class="tiny muted">Based on logged work</span></div>
+      <div class="workout-wins-grid">
+        <div><strong>${reps}</strong><span>reps this session</span></div>
+        <div><strong>${records.length}</strong><span>lifts improved vs last time</span></div>
+      </div>
+      <p class="small">${all.reps.toLocaleString('en-GB')} reps logged across all your completed sessions. Next running milestone: ${nextTarget.toLocaleString('en-GB')}.</p>
+      <div class="journey-small-track" role="progressbar" aria-label="Repetitions towards next milestone" aria-valuenow="${all.reps}" aria-valuemin="0" aria-valuemax="${nextTarget}"><div style="width:${Math.min(100,all.reps/nextTarget*100)}%"></div></div>
+      ${isGymSession(session)?`<p class="tiny muted">Next gym session: Workout ${nextWorkoutVariant()}. Your programme advances from your last completed workout, not the day of the week.</p>`:''}
+      <button class="btn ghost smallbtn block" data-nav="coach">See your next coaching steps</button>
+    </div>`;
+  }
   function finishedSummaryMarkup(session){
     if(!session)return '';
     const x=sessionSummary(session);
@@ -1170,6 +1201,7 @@
       ${x.best?`<p class="summary-best"><strong>Heaviest logged set:</strong> ${esc(x.best.step.title)} · ${fmtN(Number(x.best.set.weight))} ${esc(EXERCISES[x.best.step.id]?.unit||'kg')} × ${esc(x.best.set.reps)} reps</p>`:''}
       ${finishedClimbMarkup(session)}
       ${performanceComparisonMarkup(session)}
+      ${afterWorkoutWinMarkup(session)}
       ${session.variant==='HOME'?'<p class="small muted">Optional home workout logged. Your A/B rotation and gym XP remain unchanged. Rest and recovery still count.</p>':''}
       ${(() => {const earned=journeyLedger().find(e=>e.session.id===session.id);return earned?.xp?`<div class="journey-earned-summary"><strong>+${earned.xp} XP</strong><span>Earned towards your Training Journey</span></div>`:'';})()}
       <div class="flexwrap"><button class="btn primary" data-nav="coach">See Coach ${icon('arrow')}</button><button class="btn ghost" data-nav="journey">Training Journey</button></div></div>`;
