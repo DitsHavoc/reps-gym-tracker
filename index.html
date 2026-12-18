@@ -751,7 +751,7 @@
       active:saved.active&&Array.isArray(saved.active.steps)?saved.active:null
     };
   }
-  let state=load(), view='today', journeyTab='journey', planTab='A', planEditorOpen=false, expandedHistory=null, editingHistory=null, justFinishedId=null, showMeasureForm=false, chartExercise='leg_press', toastTimer;
+  let state=load(), view='today', journeyTab='journey', achievementFilter='all', planTab='A', planEditorOpen=false, expandedHistory=null, editingHistory=null, justFinishedId=null, showMeasureForm=false, chartExercise='leg_press', toastTimer;
   let timerTick=null,wakeLock=null,wakeLockPending=false;
   function save(){ try {localStorage.setItem(STORAGE_KEY,JSON.stringify(state));return true;} catch { toast('Could not save — storage may be full');return false; } }
   function safetyCopyInfo(){
@@ -1318,6 +1318,7 @@
       ${finishedClimbMarkup(session)}
       ${performanceComparisonMarkup(session)}
       ${afterWorkoutWinMarkup(session)}
+      ${achievementUnlockMarkup(session)}
       ${session.variant==='HOME'?'<p class="small muted">Optional home workout logged. Your A/B rotation and gym XP remain unchanged. Rest and recovery still count.</p>':''}
       ${(() => {const earned=journeyLedger().find(e=>e.session.id===session.id);return earned?.xp?`<div class="journey-earned-summary"><strong>+${earned.xp} XP</strong><span>Earned towards your Training Journey</span></div>`:'';})()}
       <div class="flexwrap"><button class="btn primary" data-nav="coach">See Coach ${icon('arrow')}</button><button class="btn ghost" data-nav="journey">Training Journey</button></div></div>`;
@@ -1545,6 +1546,44 @@
     add('measure12','Long-Term View','Record weight or waist on 12 separate days',m.measurements,12,'Habits','gold','📖');
     return all.map(a=>({...a,progress:Math.min(Math.max(0,a.value),a.target),unlocked:a.value>=a.target,
       percentage:Math.min(100,Math.round(Math.max(0,a.value)/a.target*100))}));
+  }
+  function ensureAchievementBaseline(){
+    // Upgrading from an older REPS app must not claim all historical badges as "just earned".
+    if(Array.isArray(state.achievementKnown))return false;
+    state.achievementKnown=journeyAchievements().filter(b=>b.unlocked).map(b=>b.id);
+    state.achievementPending=[];
+    return true;
+  }
+  function recordAchievementUnlocks(session){
+    ensureAchievementBaseline();
+    const known=new Set(state.achievementKnown||[]);
+    const fresh=journeyAchievements().filter(b=>b.unlocked&&!known.has(b.id));
+    if(fresh.length){
+      state.achievementKnown.push(...fresh.map(b=>b.id));
+      state.achievementPending=[...(state.achievementPending||[]),...fresh.map(b=>({id:b.id,sessionId:session.id}))].slice(-40);
+    }
+    return fresh;
+  }
+  function pendingAchievementBadges(sessionId=null){
+    const byId=new Map(journeyAchievements().filter(x=>x.unlocked).map(x=>[x.id,x]));
+    const pending=Array.isArray(state.achievementPending)?state.achievementPending:[];
+    return pending.filter(x=>x&&(!sessionId||x.sessionId===sessionId)&&byId.has(x.id))
+      .map(x=>byId.get(x.id));
+  }
+  function achievementUnlockMarkup(session){
+    const fresh=pendingAchievementBadges(session.id);
+    if(!fresh.length)return '';
+    return `<section class="achievement-unlock" aria-label="${fresh.length} newly earned achievements">
+      <div class="achievement-sparkles" aria-hidden="true"><i>✦</i><i>✧</i><i>✦</i><i>✧</i></div>
+      <span class="eyebrow">🏆 ACHIEVEMENT${fresh.length===1?'':'S'} UNLOCKED</span>
+      <h3>${fresh.length===1?'A new trophy for the cabinet!':fresh.length+' new trophies earned!'}</h3>
+      <div class="achievement-unlock-row">${fresh.slice(0,4).map(b=>`<div>
+        <span aria-hidden="true">${b.icon}</span>
+        <strong>${esc(b.name)}</strong><small>${esc(ACHIEVEMENT_TIERS[b.tier])}</small>
+      </div>`).join('')}</div>
+      ${fresh.length>4?`<p class="tiny muted">+${fresh.length-4} more achievements unlocked</p>`:''}
+      <button type="button" class="btn primary block" data-nav="journey">View your trophy cabinet</button>
+    </section>`;
   }
   function trainingXP(){
     const ledger=journeyLedger();
@@ -3050,6 +3089,7 @@
       if(!undoScheduleChange(s.date))delete state.missedWorkoutDays[s.date];
     }
     state.sessions.push(s);
+    recordAchievementUnlocks(s);
     const saved=save(),backup=saved?automaticBackupAfterWorkout():{localSaved:false,androidSaved:false};
     view='history';expandedHistory=null;justFinishedId=s.id;render();scrollTop();
     if(saved&&window.RepsAndroid&&!backup.androidSaved)toast('Workout saved. Android file backup failed — export manually in Settings.');
@@ -3280,6 +3320,14 @@
   }
   function readSetInput(weightSelector='#weight',repsSelector='#reps'){const step=stepData();if(!step)return null;const weightEl=$(weightSelector),repsEl=$(repsSelector);if(!weightEl||!repsEl)return null;const weight=weightEl.value.trim(),reps=repsEl.value.trim();if(weight===''||!Number.isFinite(Number(weight))||Number(weight)<0||Number(weight)>1000){toast('Enter a valid weight (0 is fine for bodyweight)');weightEl.focus();return null;}if(!Number.isInteger(Number(reps))||Number(reps)<1||Number(reps)>(timedExercise(step.id)?300:100)){toast(timedExercise(step.id)?'Enter a hold from 1–300 seconds':'Enter a valid repetition count');repsEl.focus();return null;}return{weight:Number(weight),reps:Number(reps)};}
   function handleAction(action,el){let s=state.active,step=stepData();
+    if(action==='achievement-filter'){
+      const filter=el.dataset.filter;
+      if(!['all','unlocked','locked',...Object.keys(ACHIEVEMENT_GROUPS)].includes(filter))return;
+      achievementFilter=filter;render();return;
+    }
+    if(action==='dismiss-achievements'){
+      state.achievementPending=[];save();render();toast('New trophies added to your collection');return;
+    }
     if(action==='start-holiday'){
       if(!holidayActive()){toast('The gym break is not active');return;}
       if(state.active){toast('Finish or resume your current workout first');return;}
@@ -3689,7 +3737,7 @@
       }
       if(!confirm('Restore the automatic backup from '+new Date(copy.createdAt).toLocaleString('en-GB')+' with '+copy.data.sessions.length+' workouts? It will REPLACE current progress. Download your current backup first if needed.'))return;
       if(!createSafetyCopy('Before restoring an automatic backup')){toast('Could not protect current progress; restore cancelled');return;}
-      state=loadFromBackupState(copy.data);upgradeTreadmillDefaults();ensureXpMigration();editingHistory=null;expandedHistory=null;justFinishedId=null;
+      state=loadFromBackupState(copy.data);upgradeTreadmillDefaults();ensureXpMigration();ensureAchievementBaseline();editingHistory=null;expandedHistory=null;justFinishedId=null;
       save();render();toast('Automatic backup restored');return;
     }
     if(action==='download-safety-copy'){
@@ -3768,7 +3816,7 @@
         missedWorkoutDays:obj.missedWorkoutDays&&typeof obj.missedWorkoutDays==='object'&&!Array.isArray(obj.missedWorkoutDays)?obj.missedWorkoutDays:{},
         achievementKnown:Array.isArray(obj.achievementKnown)?obj.achievementKnown:null,
         achievementPending:Array.isArray(obj.achievementPending)?obj.achievementPending:[],
-        treadmillDefaultsV28:obj.treadmillDefaultsV28===true,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeTreadmillDefaults();upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
+        treadmillDefaultsV28:obj.treadmillDefaultsV28===true,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeTreadmillDefaults();upgradeThreeSetDefaults();ensureXpMigration();ensureAchievementBaseline();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
   document.addEventListener('input',e=>{
     if(e.target.matches('[data-exercise-note]')){
       const id=e.target.dataset.exerciseNote;
@@ -3793,7 +3841,8 @@
   const treadmillUpgradeNeeded=upgradeTreadmillDefaults();
   const planUpgradeNeeded=upgradeThreeSetDefaults();
   const xpUpgradeNeeded=ensureXpMigration();
-  if(planUpgradeNeeded||xpUpgradeNeeded||treadmillUpgradeNeeded)save();
+  const achievementsUpgradeNeeded=ensureAchievementBaseline();
+  if(planUpgradeNeeded||xpUpgradeNeeded||treadmillUpgradeNeeded||achievementsUpgradeNeeded)save();
   render();timerTick=setInterval(tick,300);
   if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
   </script>
