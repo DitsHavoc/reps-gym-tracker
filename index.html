@@ -1433,29 +1433,111 @@
     const effort=entries.filter(x=>journeyEffort(x.session)).length;
     return {week,sessions,cardio,effort,xp:entries.reduce((n,x)=>n+x.xp,0),complete:sessions>=3};
   }
+  const ACHIEVEMENT_GROUPS={
+    Momentum:{name:'Momentum',icon:'🔥',desc:'Showing up regularly, without streak penalties'},
+    Strength:{name:'Strength',icon:'💪',desc:'Reps, completed sets and measured improvements'},
+    Home:{name:'Home Base',icon:'🏠',desc:'Two-dumbbell sessions and the Christmas bridge'},
+    Explorer:{name:'Movement',icon:'🥾',desc:'Logged walking and incline challenges'},
+    Habits:{name:'Good Habits',icon:'🧠',desc:'Learning to train thoughtfully'}
+  };
+  const ACHIEVEMENT_TIERS={bronze:'Bronze',silver:'Silver',gold:'Gold'};
+  function achievementStats(sessions=state.sessions){
+    const list=(Array.isArray(sessions)?sessions:[]).filter(s=>s?.finishedAt&&Array.isArray(s.steps))
+      .slice().sort((a,b)=>Number(a.finishedAt)-Number(b.finishedAt));
+    // Achievements consider at most one qualifying home workout per calendar day.
+    // It must have six complete sets spread across at least two exercises. This
+    // prevents repeatedly saving one-set sessions for unlimited rewards.
+    const homeByDay=new Map();
+    for(const s of list){
+      if(s.variant!=='HOME'||!s.date)continue;
+      const strong=(s.steps||[]).filter(x=>x.type==='strength'&&(x.sets||[]).some(y=>y.completed));
+      const sets=strong.reduce((n,x)=>n+(x.sets||[]).filter(y=>y.completed).length,0);
+      if(sets<6||strong.length<2)continue;
+      if(!homeByDay.has(s.date))homeByDay.set(s.date,s);
+    }
+    const home=[...homeByDay.values()];
+    const ledger=journeyLedger(),credited=ledger.filter(x=>x.credited);
+    const gym=credited.map(x=>x.session);
+    const days=new Set([...gym,...home].map(s=>s.date)),weekMap=new Map();
+    for(const date of days){const week=mondayStamp(date);if(!weekMap.has(week))weekMap.set(week,new Set());weekMap.get(week).add(date)}
+    const weekly=[...weekMap.values()].map(x=>x.size);
+    const fullWeeksGym=new Set(credited.map(x=>x.week)).size;
+    const gymTriples=[...new Set(credited.map(x=>x.week))].filter(week=>credited.filter(x=>x.week===week).length===3).length;
+    const improvements=credited.reduce((acc,x,i)=>acc+(journeyImproved(x.session,credited.slice(0,i).map(y=>y.session))?1:0),0);
+    const exerciseIds=new Set([...gym,...home].flatMap(s=>(s.steps||[]).filter(x=>x.type==='strength'&&
+       (x.sets||[]).some(y=>y.completed)).map(x=>x.id)).filter(id=>EXERCISES[id]));
+    const effortDates=new Set([...gym,...home].filter(journeyEffort).map(s=>s.date));
+    const measuredDates=new Set(state.measurements.filter(x=>x?.date&&
+       (Number(x.weight)>0||Number(x.waist)>0)).map(x=>x.date));
+    const checkinDates=new Set(Object.entries(state.checkins||{}).filter(([date,entry])=>
+      /^\d{4}-\d{2}-\d{2}$/.test(date)&&entry&&typeof entry==='object'&&
+      ['sleep','energy','soreness'].some(key=>Number(entry[key])>=1&&Number(entry[key])<=5)).map(([date])=>date));
+    const holiday=home.filter(x=>x.date>='2026-12-19'&&x.date<='2027-01-03').length;
+    const bridge=holiday>=2&&gym.some(x=>x.date>='2027-01-04')?1:0;
+    const gymCardio=credited.filter(x=>journeyCardio(x.session)).length;
+    const fun=journeyFunMetrics(list);
+    // Only reward combined movement days with real completed strength sets.
+    const gymPlusHome=[...new Set([...gym,...home].map(x=>x.date))].length;
+    return {gym:credited.length,gymTriples,home:home.length,holiday,bridge,
+      days:gymPlusHome,weeks:weekly.length,twoWeeks:weekly.filter(n=>n>=2).length,
+      threeWeeks:weekly.filter(n=>n>=3).length,improvements,exerciseCount:exerciseIds.size,
+      rated:effortDates.size,checkins:checkinDates.size,measurements:measuredDates.size,
+      cardio:gymCardio,fun};
+  }
   function journeyAchievements(){
-    const hist=journeyLedger(),credited=hist.filter(x=>x.credited);
-    const threeWeeks=[...new Set(credited.map(x=>x.week))].filter(week=>credited.filter(x=>x.week===week).length===3).length;
-    const cardio=credited.filter(x=>journeyCardio(x.session)).length;
-    const effort=credited.filter(x=>journeyEffort(x.session)).length;
-    const personal=credited.reduce((acc,x,i)=>acc+(journeyImproved(x.session,credited.slice(0,i).map(y=>y.session))?1:0),0);
-    const count=credited.length,fun=journeyFunMetrics();
-    const items=[
-      {id:'first',name:'First Steps',text:'Log your first proper gym session',value:count,target:1},
-      {id:'five',name:'Getting Started',text:'Complete 5 gym sessions',value:count,target:5},
-      {id:'ten',name:'In Your Rhythm',text:'Complete 10 gym sessions',value:count,target:10},
-      {id:'twentyfive',name:'Committed',text:'Complete 25 gym sessions',value:count,target:25},
-      {id:'week',name:'Full Week',text:'Three training days in one week',value:threeWeeks,target:1},
-      {id:'fourweeks',name:'Monthly Momentum',text:'Complete three workouts in four separate weeks',value:threeWeeks,target:4},
-      {id:'cardio',name:'Keep Moving',text:'Finish the incline walk in 5 sessions',value:cardio,target:5},
-      {id:'notes',name:'Training Aware',text:'Rate effort in 5 different workouts',value:effort,target:5},
-      {id:'improve',name:'Progress Made',text:'Improve a lift after an earlier workout',value:personal,target:1},
-      {id:'reps500',name:'Five Hundred',text:'Complete 500 recorded strength reps',value:fun.reps,target:500},
-      {id:'sets100',name:'Century of Sets',text:'Log 100 completed strength sets',value:fun.sets,target:100},
-      {id:'onekm',name:'First Kilometre',text:'Record 1,000 m of treadmill walking',value:fun.totals.metres,target:1000},
-      {id:'home3',name:'Home Advantage',text:'Complete three optional dumbbell home workouts',value:fun.home,target:3}
-    ];
-    return items.map(a=>({...a,progress:Math.min(a.value,a.target),unlocked:a.value>=a.target}));
+    const m=achievementStats(),fun=m.fun,all=[];
+    const add=(id,name,text,value,target,group,tier,icon)=>all.push({id,name,text,value,target,group,tier,icon});
+    // Keep all established achievement IDs intact, so historical unlocks carry forward.
+    add('first','First Steps','Log your first qualifying gym session',m.gym,1,'Momentum','bronze','👟');
+    add('five','Getting Started','Complete 5 gym sessions',m.gym,5,'Momentum','bronze','🌱');
+    add('ten','In Your Rhythm','Complete 10 gym sessions',m.gym,10,'Momentum','silver','⚡');
+    add('twentyfive','Committed','Complete 25 gym sessions',m.gym,25,'Momentum','gold','🏋️');
+    add('gym50','Iron Regular','Complete 50 gym sessions',m.gym,50,'Momentum','gold','🛡️');
+    add('gym100','Century Club','Complete 100 gym sessions',m.gym,100,'Momentum','gold','👑');
+    add('week','Full Week','Three gym training days in one week',m.gymTriples,1,'Momentum','bronze','📅');
+    add('fourweeks','Monthly Momentum','Three gym days in four different weeks',m.gymTriples,4,'Momentum','silver','🗓️');
+    add('twoweek1','Finding the Rhythm','Train on 2 different days in one week',m.twoWeeks,1,'Momentum','bronze','🎵');
+    add('twoweek4','Habit Builder','Train 2+ days in four different weeks',m.twoWeeks,4,'Momentum','silver','🧱');
+    add('twoweek12','Built to Last','Train 2+ days in twelve different weeks',m.twoWeeks,12,'Momentum','gold','🏰');
+    add('days10','Ten Training Days','Log strength sessions on 10 different days',m.days,10,'Momentum','silver','🔟');
+    add('days30','Thirty Training Days','Log strength sessions on 30 different days',m.days,30,'Momentum','gold','🏆');
+
+    add('improve','Progress Made','Improve a lift over a previous gym session',m.improvements,1,'Strength','bronze','📈');
+    add('improve5','Personal Best Collector','Improve a lift in 5 different gym sessions',m.improvements,5,'Strength','silver','🚀');
+    add('improve15','Stronger Each Chapter','Improve a lift in 15 different gym sessions',m.improvements,15,'Strength','gold','⚔️');
+    add('sets50','Fifty Sets','Complete 50 logged strength sets',fun.sets,50,'Strength','bronze','🔩');
+    add('sets100','Century of Sets','Complete 100 logged strength sets',fun.sets,100,'Strength','silver','⚙️');
+    add('sets250','Set Architect','Complete 250 logged strength sets',fun.sets,250,'Strength','gold','🏗️');
+    add('sets500','Five Hundred Sets','Complete 500 logged strength sets',fun.sets,500,'Strength','gold','🗿');
+    add('reps500','Five Hundred','Complete 500 recorded strength reps',fun.reps,500,'Strength','bronze','💯');
+    add('reps1500','Repetition Machine','Complete 1,500 recorded strength reps',fun.reps,1500,'Strength','silver','🤖');
+    add('reps5000','Five Thousand','Complete 5,000 recorded strength reps',fun.reps,5000,'Strength','gold','🌋');
+    add('variety5','Five Moves Forward','Log five different strength exercises',m.exerciseCount,5,'Strength','bronze','🧰');
+    add('variety10','All-Rounder','Log ten different strength exercises',m.exerciseCount,10,'Strength','silver','🧭');
+
+    add('home1','Home Ground','Complete a qualifying home dumbbell workout',m.home,1,'Home','bronze','🏠');
+    add('home3','Home Advantage','Complete home workouts on 3 separate days',m.home,3,'Home','bronze','🏡');
+    add('home10','No Gym? No Problem','Complete home workouts on 10 separate days',m.home,10,'Home','silver','🔧');
+    add('home25','Home Stronghold','Complete home workouts on 25 separate days',m.home,25,'Home','gold','🏯');
+    add('holiday1','Christmas Kick-Off','Complete a qualifying holiday home workout',m.holiday,1,'Home','bronze','🎄');
+    add('holiday3','Festive Fighter','Train at home on 3 holiday days, 19 Dec–3 Jan',m.holiday,3,'Home','silver','❄️');
+    add('holiday6','Christmas Maintained','Train at home on 6 holiday days, 19 Dec–3 Jan',m.holiday,6,'Home','gold','🎁');
+    add('janbridge','Back in the Gym','Complete 2 holiday home days then return to the gym after 4 Jan',m.bridge,1,'Home','gold','🌉');
+
+    add('onekm','First Kilometre','Record 1 km of treadmill walking',fun.totals.metres,1000,'Explorer','bronze','🥾');
+    add('walk5k','The Long Walk','Record 5 km of treadmill walking in total',fun.totals.metres,5000,'Explorer','silver','🗺️');
+    add('walk20k','Pathfinder','Record 20 km of treadmill walking in total',fun.totals.metres,20000,'Explorer','gold','⛰️');
+    add('cardio','Keep Moving','Finish an incline walk in 5 gym sessions',m.cardio,5,'Explorer','bronze','🚶');
+    add('cardio15','Walk It Off','Finish an incline walk in 15 gym sessions',m.cardio,15,'Explorer','silver','💨');
+
+    add('notes','Training Aware','Rate your effort on 5 different training days',m.rated,5,'Habits','bronze','🧠');
+    add('notes15','Know Your Limits','Rate your effort on 15 training days',m.rated,15,'Habits','silver','📓');
+    add('checkins5','Body Check','Record 5 honest recovery check-ins',m.checkins,5,'Habits','bronze','🌙');
+    add('checkins15','Listening to Yourself','Record 15 recovery check-ins',m.checkins,15,'Habits','silver','🧘');
+    add('measure4','Progress Journal','Record weight or waist on 4 separate days',m.measurements,4,'Habits','bronze','📏');
+    add('measure12','Long-Term View','Record weight or waist on 12 separate days',m.measurements,12,'Habits','gold','📖');
+    return all.map(a=>({...a,progress:Math.min(Math.max(0,a.value),a.target),unlocked:a.value>=a.target,
+      percentage:Math.min(100,Math.round(Math.max(0,a.value)/a.target*100))}));
   }
   function trainingXP(){
     const ledger=journeyLedger();
