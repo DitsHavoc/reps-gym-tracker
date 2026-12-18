@@ -2219,8 +2219,87 @@
       <p class="tiny muted" style="margin:8px 0 0">Log weight per hand for two-dumbbell lifts, or the single dumbbell's weight for goblet squats and triceps extensions. You can train at home on any day, more than once weekly if recovered. Allow recovery between hard sessions; if sore or tired, rest or use Quick 20. Home sessions never replace scheduled gym workouts automatically or alter A/B rotation or gym XP.</p>
     </section>`;
   }
+  function holidayNextGymDate(){return '2027-01-04';}
+  function holidayUpcomingMarkup(){
+    if(!holidayUpcoming())return '';
+    return `<section class="panel holiday-preview">
+      <div class="row"><h3>🎄 Christmas gym pause starts tomorrow</h3><span class="tiny muted">19 Dec–3 Jan</span></div>
+      <p class="small">Today's Workout A/B is still your normal gym session. After it, REPS will suggest two-dumbbell maintenance sessions until the gym reopens on <strong>Monday 4 January</strong>. Your gym A/B order and weights will be saved exactly as they are.</p>
+      <p class="tiny muted">Suggested home training starts Monday 21 December, then Wednesday and Saturday, with rest days between. All dates are flexible.</p>
+    </section>`;
+  }
+  function holidayWeekScheduleMarkup(now=new Date()){
+    const monday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7),slots=[];
+    for(let i=0;i<7;i++){
+      const d=new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+i),key=localDate(d);
+      if(key<'2026-12-21'||key>holidayPeriod().end||!HOLIDAY_HOME_DAYS.includes(d.getDay()))continue;
+      const logged=state.sessions.filter(s=>s.finishedAt&&s.variant==='HOME'&&s.date===key)
+        .slice().sort((a,b)=>Number(b.finishedAt)-Number(a.finishedAt))[0];
+      slots.push({date:key,logged});
+    }
+    return `<section class="panel holiday-week">
+      <div class="row"><h3>This week's home sessions</h3><span class="tiny muted">Flexible suggestions</span></div>
+      <div class="holiday-days">${slots.map(slot=>`<div><span>${esc(fmtDate(slot.date))}</span><strong>${slot.logged?'✓ '+esc(HOME_PLANS[slot.logged.homeStyle]?.name||'Home workout'):'Suggested dumbbell workout'}</strong></div>`).join('')||'<p class="small muted">No more suggested days in this holiday week. Rest and recover.</p>'}</div>
+      <p class="tiny muted">Suggested days: Monday, Wednesday and Saturday. Move or miss a day without penalties. Train on another day if that suits you better. Home workouts do not advance the gym A/B rotation.</p>
+    </section>`;
+  }
+  function holidayMaintenanceInfo(){
+    const next=holidayNextVariant(),p=HOME_PLANS[next],day=holidayNextDay(),week=holidayHomeCountThisWeek();
+    return {next,plan:p,day,week};
+  }
+  function holidayTodayView(){
+    const h=holidayMaintenanceInfo(),now=new Date(),completed=holidayHomeEntries().length,last=lastSession(),xp=trainingXP();
+    const nextLabel=h.day?fmtFullDate(localDate(h.day)):'Your next home workout is optional';
+    return `<div class="page-intro"><p class="eyebrow">${now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p><h1>Keep your strength.</h1></div>
+      <section class="hero holiday-hero">
+        <span class="pill">🎄 CHRISTMAS HOME TRAINING · 19 DEC–3 JAN</span>
+        <h2>${esc(h.plan.name)}</h2>
+        <p class="sub">${h.plan.lifts.length} exercises · ${h.plan.sets} sets each · ${h.plan.reps} reps · two dumbbells, no bench</p>
+        <p class="small">Your gym routine is temporarily paused. Keep your strength with a repeatable home workout. You do not need to beat your gym machine weights.</p>
+        <button class="btn primary big block" data-action="start-holiday">${icon('play')} Start ${esc(h.plan.name)}</button>
+        <p class="tiny muted">Next suggested home day: ${esc(nextLabel)}. You can train today instead if you're recovered.</p>
+        <p class="tiny muted"><strong>Back to gym: Monday 4 January 2027</strong>. Your previous Workout A/B rotation resumes where you left off.</p>
+      </section>
+      <section class="panel holiday-progress">
+        <div class="row"><h3>Holiday maintenance</h3><span class="tiny muted">No gym sessions expected</span></div>
+        <div class="holiday-progress-grid">
+          <div><strong>${h.week}</strong><span>home sessions this week</span></div>
+          <div><strong>${completed}</strong><span>home sessions this break</span></div>
+          <div><strong>${xp.level}</strong><span>gym journey level preserved</span></div>
+        </div>
+        <p class="small muted">Aim for around 2–3 sessions each week if recovered. Maintaining a regular movement habit is enough; rest days matter.</p>
+      </section>
+      ${holidayWeekScheduleMarkup(now)}
+      ${homeWorkoutMarkup()}
+      ${funStatsPreview()}
+      ${weighInReminderMarkup()}
+      ${quickMeasurementMarkup()}
+      <button class="coach-preview" data-nav="coach"><span class="coach-preview-icon">↗</span><span class="coach-preview-copy"><strong>Home maintenance coaching</strong><small>How to choose effort, log weights and preserve strength until 4 January.</small></span><span aria-hidden="true">›</span></button>
+      ${backupReminder()}
+      ${last?`<p class="footertext">Last completed workout: ${esc(fmtDate(last.date))}. Your gym records remain unchanged.</p>`:''}`;
+  }
+  function holidayPlanView(){
+    const h=holidayMaintenanceInfo();
+    return `<div class="page-intro"><p class="eyebrow">TEMPORARY TRAINING PHASE</p><h1>Christmas home plan.</h1>
+      <p class="small muted">19 December to 3 January: train with your two dumbbells while the gym is unavailable. Your original gym routine returns automatically on Monday 4 January 2027.</p></div>
+      <section class="hero holiday-hero">
+        <span class="pill">GYM ROUTINE PAUSED</span>
+        <h2>Next: ${esc(h.plan.name)}</h2>
+        <p class="sub">Alternate Home A and Home B · approximately 30–40 minutes · 6 movements × 3 sets</p>
+        <button class="btn primary big block" data-action="start-holiday">${icon('play')} Start recommended home workout</button>
+        <p class="tiny muted">The next home session can be done on any day you feel recovered, not just the scheduled suggestions.</p>
+      </section>
+      ${holidayWeekScheduleMarkup()}
+      <section class="panel holiday-return">
+        <h3>Return to gym · Monday 4 January</h3>
+        <p class="small muted">Original A/B plan, exercise targets and completed sessions are kept as they were. Home sessions are recorded separately and won't pretend you missed gym days.</p>
+        <button type="button" class="btn ghost smallbtn" data-action="toggle-holiday-phase">End the gym pause early</button>
+      </section>
+      <details class="disclosure"><summary>Alternative dumbbell workouts <span>Full / Upper / Quick 20</span></summary>${homeWorkoutMarkup()}</details>`;
+  }
   function todayView(){
     if(state.active)return liveView();
+    if(holidayActive())return holidayTodayView();
     const date=nextWorkoutDate(),variant=nextWorkoutVariant(),now=new Date();
     const isToday=localDate(date)===localDate(now);
     const count=weeklySummary(),last=lastSession(),xp=trainingXP();
@@ -2237,6 +2316,7 @@
         <p class="tiny muted" style="margin:7px 0 0">4 main exercises · 2 sets each · 3-min warm-up and 5-min walk. Around 30 minutes depending on rests.</p>
         <button class="text-link hero-secondary" data-nav="plan">Change exercises, sets or weights</button>
       </section>
+      ${holidayUpcomingMarkup()}
       ${coachActionMarkup(true)}
       ${homeWorkoutMarkup()}
       ${skipRescheduleMarkup(date)}
@@ -2381,6 +2461,7 @@
     </section>`;
   }
   function planView(){
+    if(holidayActive())return holidayPlanView();
     const now=new Date(),start=nextWorkoutDate(now),days=[];
     const monday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7);
     let upcoming=nextWorkoutVariant();
@@ -2397,6 +2478,7 @@
     }
     const planSetsTotal=planLifts(planTab).reduce((n,id)=>n+exerciseSets(id,planTab),0);
     return `<div class="page-intro"><p class="eyebrow">YOUR ROUTINE</p><h1>My Plan.</h1><p class="small muted">Usually Monday, Wednesday and Friday. A/B follows your last completed workout, even if you train on another day.</p></div>
+      ${holidayUpcomingMarkup()}
       <div class="switcher" role="group" aria-label="Choose workout"><button class="${planTab==='A'?'active':''}" data-plan="A">Workout A</button><button class="${planTab==='B'?'active':''}" data-plan="B">Workout B</button></div>
       <section class="plan-start">
         <div><span class="stepindicator">${planLifts(planTab).length} EXERCISES · ${planSetsTotal} SETS</span><h2>Workout ${planTab}</h2><p class="small muted mb0">Warm-up → strength → incline walk</p></div>
