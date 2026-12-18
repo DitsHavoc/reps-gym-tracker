@@ -1732,6 +1732,22 @@
   }
   function journeyView(){
     if(journeyTab==='numbers')return journeyTabsMarkup()+numbersView();
+    if(holidayActive()){
+      const h=holidayMaintenanceInfo(),xp=trainingXP(),total=holidayHomeEntries().length;
+      return journeyTabsMarkup()+`<div class="page-intro"><p class="eyebrow">YOUR TRAINING JOURNEY</p><h1>Christmas maintenance.</h1>
+        <p class="small muted">Your gym XP and levels are safe while the gym is closed. Home workouts are logged separately and help maintain consistency.</p></div>
+        <section class="panel holiday-progress">
+          <div class="row"><h3>Your maintenance weeks</h3><strong>Level ${xp.level}</strong></div>
+          ${journeyQuestRow('Log two home strength sessions this week',h.week,2,'Suggested 2–3 per week, with recovery days')}
+          <div class="holiday-progress-grid"><div><strong>${total}</strong><span>holiday home sessions</span></div>
+            <div><strong>${xp.xp}</strong><span>preserved gym XP</span></div></div>
+          <p class="small muted">You aren't expected to complete the normal three gym sessions or treadmill challenges during this temporary closure. Your A/B training returns Monday 4 January.</p>
+          <button class="btn primary block" data-nav="today">Go to home training</button>
+        </section>
+        ${sectionTitle('Your other achievements')}
+        ${funMilestonesMarkup()}
+        <button class="btn ghost block" data-nav="history">View all recorded workouts</button>`;
+    }
     const xp=trainingXP(),w=xp.week,all=journeyAchievements(),unlocked=all.filter(x=>x.unlocked),locked=all.filter(x=>!x.unlocked);
     const upcoming=locked.slice().sort((a,b)=>((a.target-a.value)-(b.target-b.value))||(a.target-b.target)).slice(0,2);
     const history=journeyLedger().filter(x=>x.credited).slice(-4).reverse();
@@ -1854,6 +1870,17 @@
     return Math.max(0,Math.round((end-startOfDay(now))/86400000));
   }
   function coachActionPlan(){
+    if(holidayActive()){
+      const h=holidayMaintenanceInfo(),checkin=state.checkins?.[localDate()],recovery=readiness(),week=journeyWeekData();
+      const loggedToday=state.sessions.some(s=>s.finishedAt&&s.variant==='HOME'&&s.date===localDate());
+      const steps=[
+        {name:'Check sleep, soreness and energy',detail:recovery.state==='caution'?recovery.text:'If you are still sore from the last session, rest or shorten today’s workout.',done:!!checkin,icon:'01'},
+        {name:'Keep your strength with '+h.plan.name,detail:'Aim for 2–3 sessions weekly, alternating Home A and B. Use controlled 8–12 reps; do not compare dumbbell weight directly with gym machines.',done:loggedToday,icon:'02'},
+        {name:'Move in a way you enjoy',detail:'A walk outside, a family outing or comfortable activity counts. There is no compulsory treadmill finish during this break.',done:false,icon:'03'},
+        {name:'Record your sets, then recover',detail:'Maintaining most of your normal reps and technique is a good outcome over a short gym closure. Leave time between hard full-body sessions.',done:false,icon:'04'}
+      ];
+      return {holiday:true,next:h.next,steps,week,recovery,checkin,homeCount:h.week,days:easterTargetDays()};
+    }
     const next=nextWorkoutVariant(),id=coachFocusFor(next),focus=id?coachAdvice(id):null;
     const checkin=state.checkins?.[localDate()],recovery=readiness(),week=journeyWeekData();
     const scheduled=!!id&&planLifts(next).includes(id);
@@ -1869,6 +1896,15 @@
   }
   function coachActionMarkup(compact=false){
     const x=coachActionPlan(),m=journeyFunMetrics();
+    if(x.holiday){
+      if(compact)return `<button class="coach-mission-preview" data-nav="coach" type="button"><span class="coach-mission-icon">🎯</span><span><strong>Keep your strength over Christmas</strong><small>${x.homeCount} home sessions this week · next: ${esc(HOME_PLANS[x.next].name)}. Recovery matters.</small></span><span aria-hidden="true">›</span></button>`;
+      return `<section class="coach-action-plan holiday-coach-action">
+        <div class="coach-easter-heading"><span class="stepindicator">CHRISTMAS MAINTENANCE</span><strong>4 Jan <small>gym resumes</small></strong></div>
+        <p class="small muted">Your job during the closure is to maintain the habit and keep your muscles working, not chase machine personal bests. ${x.homeCount} home workouts logged this week.</p>
+        <div class="coach-action-list">${x.steps.map(step=>`<div class="coach-action-row"><span class="coach-action-number">${step.done?'✓':step.icon}</span><div><strong>${esc(step.name)}</strong><p class="small muted">${esc(step.detail)}</p></div></div>`).join('')}</div>
+        <div class="coach-actions-foot"><span>No missed gym days · gym XP stays unchanged</span><button class="btn primary smallbtn" data-nav="today">${state.active?'Resume Home Workout':'View Home Workout'}</button></div>
+      </section>`;
+    }
     const line=x.steps.filter(y=>!y.done)[0]||x.steps[1];
     if(compact)return `<button type="button" data-nav="coach" class="coach-mission-preview">
       <span class="coach-mission-icon" aria-hidden="true">🎯</span><span><strong>Next small win: ${esc(line.name)}</strong>
@@ -2028,7 +2064,31 @@
       </div>
     </section>`;
   }
+  function holidayCoachView(){
+    const check=state.checkins?.[localDate()],r=readiness(),home=holidayMaintenanceInfo();
+    return `<div class="page-intro"><p class="eyebrow">TRAINING COMPANION</p><h1>Holiday Coach.</h1>
+      <p class="small muted">Home-maintenance phase, 19 December–3 January. Your regular gym A/B targets are safely paused until 4 January.</p></div>
+      ${coachActionMarkup()}
+      <section class="panel">
+        <h3>How recovered are you?</h3>
+        <p class="small muted">Energy and sleep: 1 low → 5 high. Soreness: 1 none → 5 severe. If recovery is poor, use fewer sets or rest.</p>
+        <div class="checkin-grid">
+          ${[['energy','Energy'],['soreness','Soreness'],['sleep','Sleep']].map(([id,label])=>`<div class="field"><label for="check-${id}">${label}</label><select id="check-${id}"><option value="">Choose</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${check?.[id]===n?'selected':''}>${n}/5</option>`).join('')}</select></div>`).join('')}
+        </div>
+        <button class="btn primary block" data-action="save-checkin">Save today's check-in</button>
+        <p class="tiny muted">${esc(r.text)}</p>
+      </section>
+      <section class="panel">
+        <h3>What progress should look like</h3>
+        <p class="small">Two or three controlled strength workouts per week using your available dumbbells can help maintain your routine. Aim to keep movement quality and repeatable reps; don't force heavier loads with fixed dumbbells. A short break from gym machines does not erase your earlier training.</p>
+        <p class="small muted">Your next suggested session is ${esc(home.plan.name)} with ${home.plan.lifts.length} exercises. If your dumbbells are too heavy for an overhead move, skip it or use fewer reps with good control.</p>
+        <button class="btn ghost block" data-nav="today">Open home training</button>
+      </section>
+      <details class="disclosure"><summary>See your gym Strength Compass <span>Preserved for January</span></summary>${strengthCompassMarkup()}</details>
+      <button class="btn ghost block" data-nav="journey">Your Training Journey ${icon('arrow')}</button>`;
+  }
   function coachView(){
+    if(holidayActive())return holidayCoachView();
     const xp=trainingXP(),r=readiness(),check=state.checkins?.[localDate()],ids=[...new Set([...planLifts('A'),...planLifts('B')])];
     return `<p class="eyebrow">Training progress</p><h1>REPS Coach.</h1>
       <p class="small muted">Progression recommendations use your completed sets, recorded weights, reps, effort and recovery check-in. Nothing is random or changed automatically. Training Journey tracks consistency; its levels do not measure muscle growth.</p>
