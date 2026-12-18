@@ -583,6 +583,21 @@
     .compass-context{padding:13px;border:1px solid #3d5945;border-radius:12px;margin-top:15px}
     .compass-context>strong{font-size:13px}
     .compass-context p{line-height:1.55;margin:9px 0}
+    .holiday-hero{background:linear-gradient(145deg,#233b2d,#17301f);border-color:#628c64}
+    .holiday-hero h2{font-size:27px;line-height:1.2}
+    .holiday-hero .pill{font-size:10px}
+    .holiday-hero p{margin:10px 0}
+    .holiday-preview,.holiday-week,.holiday-return,.holiday-progress,.holiday-settings{margin:12px 0}
+    .holiday-preview h3,.holiday-week h3,.holiday-return h3,.holiday-progress h3,.holiday-settings h3{margin:0;font-size:15px}
+    .holiday-days{display:grid;gap:8px;margin:12px 0}
+    .holiday-days>div{display:flex;align-items:flex-start;justify-content:space-between;gap:11px;padding:10px;background:#213226;border:1px solid #425d47;border-radius:9px}
+    .holiday-days>div span{font-size:12px;color:var(--muted);white-space:nowrap}
+    .holiday-days>div strong{font-size:12px;text-align:right}
+    .holiday-progress-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+    .holiday-progress-grid>div{display:grid;gap:6px;text-align:center;background:#26392c;border:1px solid #3e5c45;padding:11px 6px;border-radius:10px;min-width:0}
+    .holiday-progress-grid strong{color:var(--accent);font-size:22px;line-height:1}
+    .holiday-progress-grid span{font-size:10px;color:var(--muted);line-height:1.3}
+    .holiday-coach-action .coach-action-row{padding:11px 0}
     .weekend-home{margin-top:14px}
     .weekend-home .row{align-items:start;gap:8px}
     .weekend-home h3{font-size:16px;margin:0;max-width:70%}
@@ -3096,7 +3111,14 @@
     ${extraExerciseMarkup(s)}
     <button class="btn danger smallbtn" style="margin-top:12px" data-action="delete-history" data-id="${esc(s.id)}">Delete this workout</button></div>`:''}`;
   }
-  function settingsView(){return `<p class="eyebrow">Make it yours</p><h1>Settings.</h1><p class="small muted">Your timer, weights and training phase. Changes are saved automatically.</p><div class="panel"><h3>Training</h3>
+  function settingsView(){return `<p class="eyebrow">Make it yours</p><h1>Settings.</h1><p class="small muted">Your timer, weights and training phase. Changes are saved automatically.</p>
+    <section class="panel holiday-settings">
+      <div class="row"><h3>Christmas gym pause</h3><span class="tiny muted">${holidayPeriod().enabled?'Enabled':'Disabled'}</span></div>
+      <p class="small">19 December 2026 to 3 January 2027 · Home A/B with two dumbbells. Your normal gym schedule returns automatically on Monday 4 January.</p>
+      <button class="btn ghost smallbtn" data-action="toggle-holiday-phase" ${state.active?'disabled':''}>${holidayPeriod().enabled?'End home phase early':'Enable temporary home phase'}</button>
+      <p class="tiny muted">Changing this setting does not delete your training history or reset your gym A/B rotation.</p>
+    </section>
+    <div class="panel"><h3>Training</h3>
     ${settingNumber('Rest between sets · larger lifts','bigRest',state.settings.bigRest,'seconds',30,300,15)}
     ${settingNumber('Rest between sets · smaller lifts','smallRest',state.settings.smallRest,'seconds',30,300,15)}
     <p class="tiny muted" style="margin:7px 0 12px">Between exercises: a separate 60-second break starts automatically after your final set. Pause it, add 30 seconds, or tap Ready now.</p>
@@ -3169,6 +3191,18 @@
   }
   function readSetInput(weightSelector='#weight',repsSelector='#reps'){const step=stepData();if(!step)return null;const weightEl=$(weightSelector),repsEl=$(repsSelector);if(!weightEl||!repsEl)return null;const weight=weightEl.value.trim(),reps=repsEl.value.trim();if(weight===''||!Number.isFinite(Number(weight))||Number(weight)<0||Number(weight)>1000){toast('Enter a valid weight (0 is fine for bodyweight)');weightEl.focus();return null;}if(!Number.isInteger(Number(reps))||Number(reps)<1||Number(reps)>(timedExercise(step.id)?300:100)){toast(timedExercise(step.id)?'Enter a hold from 1–300 seconds':'Enter a valid repetition count');repsEl.focus();return null;}return{weight:Number(weight),reps:Number(reps)};}
   function handleAction(action,el){let s=state.active,step=stepData();
+    if(action==='start-holiday'){
+      if(!holidayActive()){toast('The gym break is not active');return;}
+      if(state.active){toast('Finish or resume your current workout first');return;}
+      state.active=newWeekendSession(holidayNextVariant());
+      save();view='today';render();scrollTop();return;
+    }
+    if(action==='toggle-holiday-phase'){
+      if(state.active){toast('Finish your current workout before changing training phases');return;}
+      const was=holidayPeriod().enabled;
+      state.holidayPhase={...holidayPeriod(),enabled:!was};
+      save();render();toast(was?'Gym pause ended early. Your gym A/B plan is active.':'Holiday home-maintenance phase restored.');return;
+    }
     if(action==='set-coach-focus'){
       const id=el.dataset.id;
       if(!EXERCISES[id]||![...planLifts('A'),...planLifts('B')].includes(id))return;
