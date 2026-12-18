@@ -1934,7 +1934,8 @@
           <p class="small muted">You aren't expected to complete the normal three gym sessions or treadmill challenges during this temporary closure. Your A/B training returns Monday 4 January.</p>
           <button class="btn primary block" data-nav="today">Go to home training</button>
         </section>
-        ${sectionTitle('Your other achievements')}
+        ${sectionTitle('Your achievements')}
+        ${achievementCabinetMarkup()}
         ${funMilestonesMarkup()}
         <button class="btn ghost block" data-nav="history">View all recorded workouts</button>`;
     }
@@ -1968,13 +1969,8 @@
       <p class="tiny muted" style="margin:12px 0">${w.complete?'Weekly training goal complete. Recovery days count too.':'Next training day: Workout '+nextWorkoutVariant()+'. Keep the plan manageable — no need to train extra to chase points.'}</p>
       <button class="btn ghost block" data-nav="${state.active?'today':'plan'}">${state.active?'Resume your workout':'View your next workout'} ${icon('arrow')}</button>
     </section>
-    ${sectionTitle('Achievements','Earned from actual sessions')}
-    <div class="journey-badge-grid">
-      ${unlocked.length?unlocked.slice(-4).map(journeyBadgeMarkup).join(''):'<div class="panel journey-empty">Complete your first gym session to earn your first achievement.</div>'}
-    </div>
-    ${upcoming.length?`<div class="panel journey-next-badges"><h3>Next to unlock</h3><div class="journey-badge-grid">${upcoming.map(journeyBadgeMarkup).join('')}</div></div>`:''}
-    <details class="disclosure"><summary>See all achievements <span>${unlocked.length} / ${all.length} unlocked</span></summary>
-      <div class="journey-badge-grid journey-all-badges">${all.map(journeyBadgeMarkup).join('')}</div></details>
+    ${sectionTitle('Your trophy cabinet','Earned from actual training')}
+    ${achievementCabinetMarkup()}
     ${sectionTitle('Last four weeks','Your training pattern')}
     <section class="panel">
       <div class="journey-weeks">${weeks.map(x=>`<div class="journey-week-col"><span class="tiny muted">${fmtDate(x.start)}</span>
@@ -2522,6 +2518,7 @@
       ${holidayWeekScheduleMarkup(now)}
       ${homeWorkoutMarkup()}
       ${funStatsPreview()}
+      ${achievementPreviewMarkup()}
       ${weighInReminderMarkup()}
       ${quickMeasurementMarkup()}
       <button class="coach-preview" data-nav="coach"><span class="coach-preview-icon">↗</span><span class="coach-preview-copy"><strong>Home maintenance coaching</strong><small>How to choose effort, log weights and preserve strength until 4 January.</small></span><span aria-hidden="true">›</span></button>
@@ -2577,6 +2574,7 @@
         <button type="button" class="journey-home-button" data-nav="journey"><span class="small muted">Training journey ↗</span><strong>Level ${xp.level} <small>· ${xp.next} XP to next</small></strong></button>
       </div>
       ${funStatsPreview()}
+      ${achievementPreviewMarkup()}
       ${weighInReminderMarkup()}
       ${quickMeasurementMarkup()}
       ${proteinMarkup()}
