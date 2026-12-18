@@ -751,7 +751,7 @@
       active:saved.active&&Array.isArray(saved.active.steps)?saved.active:null
     };
   }
-  let state=load(), view='today', journeyTab='journey', achievementFilter='all', planTab='A', planEditorOpen=false, expandedHistory=null, editingHistory=null, justFinishedId=null, showMeasureForm=false, chartExercise='leg_press', toastTimer;
+  let state=load(), view='today', journeyTab='journey', achievementFilter='all', achievementCabinetOpen=false, planTab='A', planEditorOpen=false, expandedHistory=null, editingHistory=null, justFinishedId=null, showMeasureForm=false, chartExercise='leg_press', toastTimer;
   let timerTick=null,wakeLock=null,wakeLockPending=false;
   function save(){ try {localStorage.setItem(STORAGE_KEY,JSON.stringify(state));return true;} catch { toast('Could not save — storage may be full');return false; } }
   function safetyCopyInfo(){
@@ -1861,11 +1861,58 @@
     </div>`;
   }
   function journeyBadgeMarkup(badge){
-    return `<div class="journey-badge ${badge.unlocked?'unlocked':''}">
-      <span class="journey-badge-mark" aria-hidden="true">${badge.unlocked?'★':'◇'}</span>
-      <div class="journey-badge-copy"><strong>${esc(badge.name)}</strong><p class="tiny muted">${esc(badge.text)}</p>
-        <span class="tiny ${badge.unlocked?'journey-earned':'muted'}">${badge.unlocked?'Unlocked':badge.progress+' / '+badge.target}</span></div>
-    </div>`;
+    return `<article class="journey-badge ${badge.unlocked?'unlocked':'locked'} tier-${badge.tier}" aria-label="${esc(badge.name)}: ${badge.unlocked?'unlocked':badge.percentage+' percent complete'}">
+      <div class="achievement-medallion" aria-hidden="true">${badge.icon}</div>
+      <div class="journey-badge-copy">
+        <div class="row achievement-badge-heading"><strong>${esc(badge.name)}</strong><span class="achievement-tier">${esc(ACHIEVEMENT_TIERS[badge.tier]||'Bronze')}</span></div>
+        <p class="tiny muted">${esc(badge.text)}</p>
+        <div class="achievement-badge-progress"><div class="journey-small-track" role="progressbar" aria-label="${esc(badge.name)} progress" aria-valuenow="${badge.progress}" aria-valuemin="0" aria-valuemax="${badge.target}"><div style="width:${badge.percentage}%"></div></div>
+          <span class="tiny ${badge.unlocked?'journey-earned':'muted'}">${badge.unlocked?'✓ Unlocked':fmtN(badge.progress)+' / '+fmtN(badge.target)}</span>
+        </div>
+      </div>
+    </article>`;
+  }
+  function achievementPreviewMarkup(){
+    const all=journeyAchievements(),earned=all.filter(x=>x.unlocked),pending=pendingAchievementBadges();
+    const next=all.filter(x=>!x.unlocked).sort((a,b)=>Number(b.value>0)-Number(a.value>0)||b.percentage-a.percentage||a.target-b.target)[0];
+    return `<button type="button" class="achievement-preview" data-nav="journey">
+      <span class="achievement-preview-icon">🏆</span><span class="achievement-preview-body"><strong>${earned.length} of ${all.length} achievements${pending.length?' · '+pending.length+' NEW':''}</strong>
+      <small>${next?'Next: '+esc(next.name)+' · '+fmtN(next.progress)+' / '+fmtN(next.target):'You have completed the whole cabinet!'}</small></span>
+      <span class="achievement-preview-chevron" aria-hidden="true">›</span></button>`;
+  }
+  function achievementCabinetMarkup(){
+    const all=journeyAchievements(),earned=all.filter(x=>x.unlocked),locked=all.filter(x=>!x.unlocked);
+    const pending=pendingAchievementBadges(),percent=Math.round(100*earned.length/all.length);
+    const close=locked.slice().sort((a,b)=>Number(b.value>0)-Number(a.value>0)||b.percentage-a.percentage||a.target-b.target).slice(0,3);
+    const showcase=earned.slice().reverse().slice(0,4);
+    const filterOptions=[['all','All'],['unlocked','Earned'],['locked','In progress'],...Object.entries(ACHIEVEMENT_GROUPS).map(([id,g])=>[id,g.icon+' '+g.name])];
+    const shown=all.filter(x=>achievementFilter==='all'||(achievementFilter==='unlocked'&&x.unlocked)||(achievementFilter==='locked'&&!x.unlocked)||x.group===achievementFilter);
+    return `<section class="achievement-cabinet">
+      <div class="achievement-cabinet-hero">
+        <div class="achievement-ring" style="--achievement-complete:${percent}%"><span aria-hidden="true">🏆</span><strong>${earned.length}<small>/${all.length}</small></strong></div>
+        <div class="achievement-cabinet-title"><span class="stepindicator">THE REPS TROPHY CABINET</span><h2>Every session has a story.</h2>
+          <p class="small">Collect bronze, silver and gold achievements for strength, consistency, home workouts and good habits.</p><strong>${percent}% of your collection earned</strong></div>
+      </div>
+      ${pending.length?`<div class="achievement-pending"><div><strong>🎉 ${pending.length} new ${pending.length===1?'achievement':'achievements'}!</strong>
+        <p class="tiny muted">${esc(pending.slice(0,3).map(x=>x.name).join(' · '))}${pending.length>3?' · +'+(pending.length-3)+' more':''}</p></div>
+        <button class="btn ghost smallbtn" data-action="dismiss-achievements">Got it</button></div>`:''}
+      ${showcase.length?`<div class="achievement-featured"><div class="row"><h3>In your cabinet</h3><span class="tiny muted">${earned.length} earned</span></div>
+        <div class="journey-badge-grid">${showcase.map(journeyBadgeMarkup).join('')}</div></div>`:''}
+      <div class="achievement-featured"><div class="row"><h3>🎯 Almost yours</h3><span class="tiny muted">Next milestones</span></div>
+        <div class="journey-badge-grid">${close.length?close.map(journeyBadgeMarkup).join(''):'<p class="small muted">Every badge earned. Legendary work!</p>'}</div></div>
+      <div class="achievement-collection">
+        <button type="button" class="achievement-collection-toggle" data-action="toggle-achievements" aria-expanded="${achievementCabinetOpen}">
+          <span><strong>${achievementCabinetOpen?'Hide':'Browse'} all ${all.length} achievements</strong><small>Five categories · bronze, silver and gold</small></span>
+          <span aria-hidden="true">${achievementCabinetOpen?'−':'+'}</span></button>
+        ${achievementCabinetOpen?`<div class="achievement-collection-body">
+          <div class="achievement-filters" role="group" aria-label="Filter achievements">
+            ${filterOptions.map(([id,label])=>`<button type="button" data-action="achievement-filter" data-filter="${id}" aria-pressed="${achievementFilter===id}" class="${achievementFilter===id?'active':''}">${esc(label)}</button>`).join('')}</div>
+          <div class="row"><strong class="small">${shown.length} achievements</strong><span class="tiny muted">${shown.filter(x=>x.unlocked).length} earned in this view</span></div>
+          <div class="journey-badge-grid achievement-full-grid">${shown.length?shown.map(journeyBadgeMarkup).join(''):'<p class="small muted">No achievements in this category yet.</p>'}</div>
+        </div>`:''}
+      </div>
+      <p class="tiny muted achievement-rules">Badges come from saved workouts and measurements. Home badges require at least six completed sets across two movements and count at most once per day. No extra gym XP is awarded for achievements.</p>
+    </section>`;
   }
   function journeyTabsMarkup(){
     return `<div class="journey-switcher" role="group" aria-label="Training journey views">
@@ -3320,6 +3367,7 @@
   }
   function readSetInput(weightSelector='#weight',repsSelector='#reps'){const step=stepData();if(!step)return null;const weightEl=$(weightSelector),repsEl=$(repsSelector);if(!weightEl||!repsEl)return null;const weight=weightEl.value.trim(),reps=repsEl.value.trim();if(weight===''||!Number.isFinite(Number(weight))||Number(weight)<0||Number(weight)>1000){toast('Enter a valid weight (0 is fine for bodyweight)');weightEl.focus();return null;}if(!Number.isInteger(Number(reps))||Number(reps)<1||Number(reps)>(timedExercise(step.id)?300:100)){toast(timedExercise(step.id)?'Enter a hold from 1–300 seconds':'Enter a valid repetition count');repsEl.focus();return null;}return{weight:Number(weight),reps:Number(reps)};}
   function handleAction(action,el){let s=state.active,step=stepData();
+    if(action==='toggle-achievements'){achievementCabinetOpen=!achievementCabinetOpen;render();return;}
     if(action==='achievement-filter'){
       const filter=el.dataset.filter;
       if(!['all','unlocked','locked',...Object.keys(ACHIEVEMENT_GROUPS)].includes(filter))return;
