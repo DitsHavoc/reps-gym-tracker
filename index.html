@@ -699,7 +699,7 @@
   const DEFAULT = () => ({
     settings:{ warmup:6, warmupSpeedMph:2.5, warmupIncline:15, cardio:15, cardioSpeedMph:2.5, incline:15, homeStyle:'complete', bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
-    treadmillDefaultsV28:true, planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, extraPlanExercises:{A:[],B:[]}, coachFocusId:null, holidayPhase:{enabled:true,start:'2026-12-19',end:'2027-01-03'}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, androidAutoBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
+    treadmillDefaultsV28:true, planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, extraPlanExercises:{A:[],B:[]}, coachFocusId:null, holidayPhase:{enabled:true,start:'2026-12-19',end:'2027-01-03'}, achievementKnown:null, achievementPending:[], threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, androidAutoBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
   });
   function loadFromBackupState(obj){
     const d=DEFAULT();
@@ -712,6 +712,8 @@
       extraPlanExercises:{A:Array.isArray(obj.extraPlanExercises?.A)?obj.extraPlanExercises.A:[],B:Array.isArray(obj.extraPlanExercises?.B)?obj.extraPlanExercises.B:[]},
       coachFocusId:EXERCISES[obj.coachFocusId]?obj.coachFocusId:null,
       holidayPhase:{...d.holidayPhase,...(obj.holidayPhase&&typeof obj.holidayPhase==='object'?obj.holidayPhase:{})},
+      achievementKnown:Array.isArray(obj.achievementKnown)?obj.achievementKnown:null,
+      achievementPending:Array.isArray(obj.achievementPending)?obj.achievementPending:[],
       sessions:Array.isArray(obj.sessions)?obj.sessions:[],
       measurements:Array.isArray(obj.measurements)?obj.measurements:[],
       active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null
@@ -734,6 +736,8 @@
       extraPlanExercises:{A:Array.isArray(saved.extraPlanExercises?.A)?saved.extraPlanExercises.A:[],B:Array.isArray(saved.extraPlanExercises?.B)?saved.extraPlanExercises.B:[]},
       coachFocusId:EXERCISES[saved.coachFocusId]?saved.coachFocusId:null,
       holidayPhase:{...d.holidayPhase,...(saved.holidayPhase&&typeof saved.holidayPhase==='object'?saved.holidayPhase:{})},
+      achievementKnown:Array.isArray(saved.achievementKnown)?saved.achievementKnown:null,
+      achievementPending:Array.isArray(saved.achievementPending)?saved.achievementPending:[],
       threeSetDefaultsApplied:saved.threeSetDefaultsApplied===true,
       checkins:saved.checkins&&typeof saved.checkins==='object'?saved.checkins:{},
       proteinDays:saved.proteinDays&&typeof saved.proteinDays==='object'?saved.proteinDays:{},
@@ -1475,9 +1479,12 @@
     const holiday=home.filter(x=>x.date>='2026-12-19'&&x.date<='2027-01-03').length;
     const bridge=holiday>=2&&gym.some(x=>x.date>='2027-01-04')?1:0;
     const gymCardio=credited.filter(x=>journeyCardio(x.session)).length;
-    const fun=journeyFunMetrics(list);
-    // Only reward combined movement days with real completed strength sets.
-    const gymPlusHome=[...new Set([...gym,...home].map(x=>x.date))].length;
+    const eligibleByDay=new Map();
+    for(const session of [...gym,...home])if(!eligibleByDay.has(session.date))eligibleByDay.set(session.date,session);
+    // Quantitative badges use at most one qualifying session per day.
+    // Normal fun stats still show every logged set; badges are deliberately harder to farm.
+    const fun=journeyFunMetrics([...eligibleByDay.values()]);
+    const gymPlusHome=eligibleByDay.size;
     return {gym:credited.length,gymTriples,home:home.length,holiday,bridge,
       days:gymPlusHome,weeks:weekly.length,twoWeeks:weekly.filter(n=>n>=2).length,
       threeWeeks:weekly.filter(n=>n>=3).length,improvements,exerciseCount:exerciseIds.size,
@@ -3759,6 +3766,8 @@
         lastBackupAt:Number(obj.lastBackupAt)||0,androidAutoBackupAt:Number(obj.androidAutoBackupAt)||0,backupRemindedAt:Number(obj.backupRemindedAt)||0,weighInRemindAfter:Number(obj.weighInRemindAfter)||0,
         weekScheduleOverrides:obj.weekScheduleOverrides&&typeof obj.weekScheduleOverrides==='object'&&!Array.isArray(obj.weekScheduleOverrides)?obj.weekScheduleOverrides:{},
         missedWorkoutDays:obj.missedWorkoutDays&&typeof obj.missedWorkoutDays==='object'&&!Array.isArray(obj.missedWorkoutDays)?obj.missedWorkoutDays:{},
+        achievementKnown:Array.isArray(obj.achievementKnown)?obj.achievementKnown:null,
+        achievementPending:Array.isArray(obj.achievementPending)?obj.achievementPending:[],
         treadmillDefaultsV28:obj.treadmillDefaultsV28===true,sessions:obj.sessions,measurements:Array.isArray(obj.measurements)?obj.measurements:[],active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null};upgradeTreadmillDefaults();upgradeThreeSetDefaults();ensureXpMigration();save();render();toast('Backup restored');}catch{toast('Could not read this backup file');}}});
   document.addEventListener('input',e=>{
     if(e.target.matches('[data-exercise-note]')){
