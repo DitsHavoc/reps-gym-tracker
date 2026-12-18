@@ -3113,9 +3113,9 @@
   }
   function settingsView(){return `<p class="eyebrow">Make it yours</p><h1>Settings.</h1><p class="small muted">Your timer, weights and training phase. Changes are saved automatically.</p>
     <section class="panel holiday-settings">
-      <div class="row"><h3>Christmas gym pause</h3><span class="tiny muted">${holidayPeriod().enabled?'Enabled':'Disabled'}</span></div>
+      <div class="row"><h3>Christmas gym pause</h3><span class="tiny muted">${localDate()>'2027-01-03'?'Completed':holidayPeriod().enabled?'Enabled':'Disabled'}</span></div>
       <p class="small">19 December 2026 to 3 January 2027 · Home A/B with two dumbbells. Your normal gym schedule returns automatically on Monday 4 January.</p>
-      <button class="btn ghost smallbtn" data-action="toggle-holiday-phase" ${state.active?'disabled':''}>${holidayPeriod().enabled?'End home phase early':'Enable temporary home phase'}</button>
+      <button class="btn ghost smallbtn" data-action="toggle-holiday-phase" ${state.active||localDate()>'2027-01-03'?'disabled':''}>${localDate()>'2027-01-03'?'Automatically finished 4 January':holidayPeriod().enabled?'End home phase early':'Enable temporary home phase'}</button>
       <p class="tiny muted">Changing this setting does not delete your training history or reset your gym A/B rotation.</p>
     </section>
     <div class="panel"><h3>Training</h3>
@@ -3198,6 +3198,7 @@
       save();view='today';render();scrollTop();return;
     }
     if(action==='toggle-holiday-phase'){
+      if(localDate()>'2027-01-03'){toast('The Christmas gym pause has already finished');return;}
       if(state.active){toast('Finish your current workout before changing training phases');return;}
       const was=holidayPeriod().enabled;
       state.holidayPhase={...holidayPeriod(),enabled:!was};
