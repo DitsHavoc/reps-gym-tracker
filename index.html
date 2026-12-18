@@ -657,6 +657,10 @@
       lifts:['home_floor_press','home_row','home_overhead_press','home_hammer_curl','home_overhead_triceps']},
     express:{name:'Quick Dumbbells',button:'Quick 20',focus:'Short full-body top-up',minutes:20,sets:2,reps:10,
       lifts:['home_goblet','home_row','home_floor_press','home_hammer_curl']},
+    holiday_a:{name:'Holiday Home A',button:'Home A',focus:'Full body · squat and press emphasis',minutes:35,sets:3,reps:10,
+      lifts:['home_goblet','home_floor_press','home_row','home_overhead_press','home_hammer_curl','home_overhead_triceps']},
+    holiday_b:{name:'Holiday Home B',button:'Home B',focus:'Full body · hip hinge and pulling emphasis',minutes:35,sets:3,reps:10,
+      lifts:['home_rdl','home_row','home_goblet','home_floor_press','home_hammer_curl','home_overhead_triceps']},
     arms:{name:'Arms & Shoulders',lifts:['home_overhead_press','home_hammer_curl','home_overhead_triceps','home_lateral_raise'],minutes:20,sets:2,reps:10},
     full:{name:'Full Body',lifts:['home_goblet','home_row','home_floor_press','home_rdl'],minutes:20,sets:2,reps:10}
   };
@@ -680,7 +684,7 @@
   const DEFAULT = () => ({
     settings:{ warmup:6, warmupSpeedMph:2.5, warmupIncline:15, cardio:15, cardioSpeedMph:2.5, incline:15, homeStyle:'complete', bigRest:90, smallRest:60, sound:true, proteinCheck:false, restAlerts:false, keepAwake:false },
     weights:Object.fromEntries(Object.entries(EXERCISES).map(([id,x]) => [id,x.weight])),
-    treadmillDefaultsV28:true, planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, extraPlanExercises:{A:[],B:[]}, coachFocusId:null, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, androidAutoBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
+    treadmillDefaultsV28:true, planned:{}, milestones:{}, xpMigration:null, comparisonProfile:{age:'',heightCm:'',cohort:'all'}, planSets:{A:{},B:{}}, extraPlanExercises:{A:[],B:[]}, coachFocusId:null, holidayPhase:{enabled:true,start:'2026-12-19',end:'2027-01-03'}, threeSetDefaultsApplied:true, checkins:{}, proteinDays:{}, exerciseNotes:{}, lastBackupAt:0, androidAutoBackupAt:0, backupRemindedAt:0, weighInRemindAfter:0, weekScheduleOverrides:{}, missedWorkoutDays:{}, sessions:[], measurements:[], active:null
   });
   function loadFromBackupState(obj){
     const d=DEFAULT();
@@ -692,6 +696,7 @@
       planSets:{A:{...(obj.planSets?.A||{})},B:{...(obj.planSets?.B||{})}},
       extraPlanExercises:{A:Array.isArray(obj.extraPlanExercises?.A)?obj.extraPlanExercises.A:[],B:Array.isArray(obj.extraPlanExercises?.B)?obj.extraPlanExercises.B:[]},
       coachFocusId:EXERCISES[obj.coachFocusId]?obj.coachFocusId:null,
+      holidayPhase:{...d.holidayPhase,...(obj.holidayPhase&&typeof obj.holidayPhase==='object'?obj.holidayPhase:{})},
       sessions:Array.isArray(obj.sessions)?obj.sessions:[],
       measurements:Array.isArray(obj.measurements)?obj.measurements:[],
       active:obj.active&&Array.isArray(obj.active.steps)?obj.active:null
@@ -713,6 +718,7 @@
       planSets:{A:{...(saved.planSets?.A||{})},B:{...(saved.planSets?.B||{})}},
       extraPlanExercises:{A:Array.isArray(saved.extraPlanExercises?.A)?saved.extraPlanExercises.A:[],B:Array.isArray(saved.extraPlanExercises?.B)?saved.extraPlanExercises.B:[]},
       coachFocusId:EXERCISES[saved.coachFocusId]?saved.coachFocusId:null,
+      holidayPhase:{...d.holidayPhase,...(saved.holidayPhase&&typeof saved.holidayPhase==='object'?saved.holidayPhase:{})},
       threeSetDefaultsApplied:saved.threeSetDefaultsApplied===true,
       checkins:saved.checkins&&typeof saved.checkins==='object'?saved.checkins:{},
       proteinDays:saved.proteinDays&&typeof saved.proteinDays==='object'?saved.proteinDays:{},
@@ -840,6 +846,48 @@
   function startOfDay(date){return new Date(date.getFullYear(),date.getMonth(),date.getDate());}
   function daysBetween(a,b){return Math.round((Date.UTC(a.getFullYear(),a.getMonth(),a.getDate())-Date.UTC(b.getFullYear(),b.getMonth(),b.getDate()))/86400000);}
   function weekIndex(d=new Date()){ const day=(d.getDay()+6)%7;const mon=new Date(d.getFullYear(),d.getMonth(),d.getDate()-day);return Math.floor(daysBetween(mon,new Date(2026,10,23))/7); }
+  // Temporary holiday maintenance: finish the normal gym session on 18 Dec,
+  // then pause scheduled gym prompts until Monday 4 January 2027.
+  const HOLIDAY_HOME_DAYS=[1,3,6]; // Monday / Wednesday / Saturday; suggestions only.
+  function holidayPeriod(){
+    const p=state.holidayPhase||{};
+    return {enabled:p.enabled!==false,start:'2026-12-19',end:'2027-01-03'};
+  }
+  function holidayActive(date=new Date()){
+    const p=holidayPeriod(),key=typeof date==='string'?date:localDate(date);
+    return p.enabled&&key>=p.start&&key<=p.end;
+  }
+  function holidayUpcoming(date=new Date()){
+    const p=holidayPeriod(),key=typeof date==='string'?date:localDate(date);
+    return p.enabled&&key<p.start&&key>='2026-12-18';
+  }
+  function holidayHomeEntries(){
+    const p=holidayPeriod();
+    return state.sessions.filter(s=>s?.finishedAt&&s.variant==='HOME'&&s.date>=p.start&&s.date<=p.end)
+      .slice().sort((a,b)=>Number(a.finishedAt)-Number(b.finishedAt));
+  }
+  function holidayNextVariant(){
+    const entries=holidayHomeEntries();
+    const last=entries.at(-1);
+    if(last?.homeStyle==='holiday_a')return 'holiday_b';
+    if(last?.homeStyle==='holiday_b')return 'holiday_a';
+    return entries.length%2?'holiday_b':'holiday_a';
+  }
+  function holidayNextDay(now=new Date()){
+    const p=holidayPeriod(),d=startOfDay(now);
+    if(localDate(d)<p.start)d.setTime(new Date(p.start+'T12:00:00').getTime());
+    for(let n=0;n<35;n++){
+      const key=localDate(d);
+      if(key>p.end)break;
+      if(HOLIDAY_HOME_DAYS.includes(d.getDay())&&!state.sessions.some(s=>s.finishedAt&&s.variant==='HOME'&&s.date===key))return d;
+      d.setDate(d.getDate()+1);
+    }
+    return null;
+  }
+  function holidayHomeCountThisWeek(now=new Date()){
+    const week=mondayStamp(now);
+    return holidayHomeEntries().filter(s=>mondayStamp(s.date)===week).length;
+  }
   const DEFAULT_GYM_DAYS=[1,3,5];
   const WEEKDAY_LABELS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   // A moved session changes only its week; other weeks still default to Mon/Wed/Fri.
@@ -848,7 +896,7 @@
     return Array.isArray(stored)&&stored.length>=1&&stored.length<=4&&stored.every(n=>Number.isInteger(n)&&n>=0&&n<=6)&&new Set(stored).size===stored.length
       ?stored.slice().sort((a,b)=>a-b):DEFAULT_GYM_DAYS.slice();
   }
-  function gymDayFor(date){return gymDaysForWeek(date).includes(date.getDay());}
+  function gymDayFor(date){return !holidayActive(date)&&gymDaysForWeek(date).includes(date.getDay());}
   function scheduled(d=new Date()){
     if(!gymDayFor(d))return null;
     const day=d.getDay(),odd=(((weekIndex(d)%2)+2)%2)===1;
@@ -857,7 +905,7 @@
   }
   function nextWorkoutDate(today=new Date()){
     let d=startOfDay(today);
-    for(let i=0;i<15;i++){
+    for(let i=0;i<45;i++){
       if(gymDayFor(d)&&!state.missedWorkoutDays?.[localDate(d)]&&!state.sessions.some(s=>s.finishedAt&&isGymSession(s)&&s.date===localDate(d)))return d;
       d.setDate(d.getDate()+1);
     }
