@@ -879,7 +879,7 @@
     for(let n=0;n<35;n++){
       const key=localDate(d);
       if(key>p.end)break;
-      if(HOLIDAY_HOME_DAYS.includes(d.getDay())&&!state.sessions.some(s=>s.finishedAt&&s.variant==='HOME'&&s.date===key))return d;
+      if(key>='2026-12-21'&&HOLIDAY_HOME_DAYS.includes(d.getDay())&&!state.sessions.some(s=>s.finishedAt&&s.variant==='HOME'&&s.date===key))return d;
       d.setDate(d.getDate()+1);
     }
     return null;
@@ -2143,6 +2143,7 @@
     </div>`;
   }
   function scheduleChangeSummary(now=new Date()){
+    if(holidayActive(now))return '';
     const entries=scheduleChangesThisWeek(now);
     if(!entries.length)return '';
     return `<div class="schedule-change-summary" aria-label="Workout schedule changes this week">
@@ -2154,6 +2155,7 @@
     </div>`;
   }
   function skipRescheduleMarkup(date){
+    if(holidayActive())return '';
     const key=localDate(date),options=rescheduleOptions(key);
     return `<details class="disclosure schedule-adjust">
       <summary>Can't make ${esc(fmtDate(key))}? <span>Skip / reschedule</span></summary>
@@ -2334,14 +2336,14 @@
   function weekTrainingDates(now=new Date()){
     const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7);
     return gymDaysForWeek(now).map(day=>new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+((day+6)%7)))
-      .filter(d=>!state.missedWorkoutDays?.[localDate(d)]).sort((a,b)=>a-b);
+      .filter(d=>!holidayActive(d)&&!state.missedWorkoutDays?.[localDate(d)]).sort((a,b)=>a-b);
   }
   function hasConsecutiveTrainingDays(now=new Date()){
     const days=weekTrainingDates(now);
     return days.some((d,i)=>i>0&&daysBetween(d,days[i-1])===1);
   }
   function missedWednesdayMakeup(now=new Date()){
-    if(![3,4].includes(now.getDay()))return false;
+    if(holidayActive(now)||![3,4].includes(now.getDay()))return false;
     const days=gymDaysForWeek(now);
     if(!days.includes(3)||days.includes(4)||!days.includes(5))return false;
     const wed=new Date(now.getFullYear(),now.getMonth(),now.getDate()+(3-now.getDay()));
@@ -2360,6 +2362,7 @@
     </div>`;
   }
   function weekScheduleMarkup(now=new Date()){
+    if(holidayActive(now))return holidayWeekScheduleMarkup(now);
     const days=gymDaysForWeek(now),isCustom=!!state.weekScheduleOverrides?.[mondayStamp(now)];
     return `<section class="panel week-schedule-panel" aria-label="This week's training days">
       <h3>This week's gym days</h3>
